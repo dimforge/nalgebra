@@ -78,3 +78,69 @@ fn reshape_slice() {
     test_reshape!(DMatrixViewMut<_> => MatrixViewMut<_, Const<3>, Dyn>, U3, Dyn(4));
     test_reshape!(DMatrixViewMut<_> => MatrixViewMut<_, Dyn, Const<4>>, Dyn(3), U4);
 }
+
+// A view with fewer rows than its parent matrix keeps the column stride of the parent.
+// See https://github.com/dimforge/nalgebra/issues/1203
+fn parent_3x4() -> DMatrix<i32> {
+    DMatrix::from_row_slice(3, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+}
+
+#[test]
+#[should_panic(expected = "columns are not adjacent in memory")]
+fn reshape_view_with_fewer_rows_than_parent_panics() {
+    let parent = parent_3x4();
+    let view = parent.view((0, 0), (2, 3));
+    let _ = view.reshape_generic(Dyn(6), Dyn(1));
+}
+
+#[test]
+#[should_panic(expected = "columns are not adjacent in memory")]
+fn reshape_mut_view_with_fewer_rows_than_parent_panics() {
+    let mut parent = parent_3x4();
+    let view = parent.view_mut((0, 0), (2, 3));
+    // Without the check this view would alias elements outside the 2x3 block.
+    let _ = view.reshape_generic(Dyn(3), Dyn(2));
+}
+
+#[test]
+#[should_panic(expected = "columns are not adjacent in memory")]
+fn reshape_view_with_fewer_rows_to_same_shape_panics() {
+    // The output stride is typed as the output row count, so even an unchanged shape
+    // cannot describe this view.
+    let parent = parent_3x4();
+    let view = parent.view((1, 1), (2, 2));
+    let _ = view.reshape_generic(Dyn(2), Dyn(2));
+}
+
+#[test]
+fn reshape_view_spanning_all_rows_of_parent() {
+    let parent = parent_3x4();
+
+    // Columns 1 and 2 are adjacent in memory because the view spans every row.
+    let view = parent.view((0, 1), (3, 2));
+    let reshaped = view.reshape_generic(Dyn(2), Dyn(3));
+    assert_eq!(
+        reshaped,
+        DMatrix::from_column_slice(2, 3, &[2, 6, 10, 3, 7, 11])
+    );
+
+    let mut parent = parent;
+    let view = parent.view_mut((0, 1), (3, 2));
+    let mut reshaped = view.reshape_generic(Dyn(6), Dyn(1));
+    reshaped[(5, 0)] = -1;
+    assert_eq!(parent[(2, 2)], -1);
+}
+
+#[test]
+fn reshape_single_column_view_with_fewer_rows_than_parent() {
+    let parent = parent_3x4();
+
+    // One column is always contiguous, whatever the column stride is.
+    let view = parent.view((1, 2), (2, 1));
+    let reshaped = view.reshape_generic(Dyn(1), Dyn(2));
+    assert_eq!(reshaped, DMatrix::from_column_slice(1, 2, &[7, 11]));
+
+    let empty = parent.view((0, 0), (0, 3));
+    let reshaped = empty.reshape_generic(Dyn(0), Dyn(5));
+    assert_eq!(reshaped.shape(), (0, 5));
+}

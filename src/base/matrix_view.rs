@@ -1220,6 +1220,21 @@ where
     }
 }
 
+/// Checks that a view with unit row stride stores its elements in one contiguous block.
+///
+/// The column stride of a view is typed as its number of rows, but for `Dyn` the two are
+/// separate runtime values. A view into the first rows of a taller matrix keeps the column
+/// stride of that matrix, so reshaping it in place would expose elements outside the view.
+#[inline]
+fn assert_view_columns_are_adjacent(nrows: usize, ncols: usize, col_stride: usize) {
+    assert!(
+        ncols <= 1 || nrows == 0 || col_stride == nrows,
+        "Cannot reshape a matrix view whose columns are not adjacent in memory \
+         (the view has {nrows} rows but its column stride is {col_stride}). \
+         Copy the view into an owned matrix first."
+    );
+}
+
 // TODO: Arbitrary strides?
 impl<'a, T, R1, C1, R2, C2> ReshapableStorage<T, R1, C1, R2, C2>
     for ViewStorage<'a, T, R1, C1, U1, R1>
@@ -1232,9 +1247,15 @@ where
 {
     type Output = ViewStorage<'a, T, R2, C2, U1, R2>;
 
+    /// # Panics
+    ///
+    /// Panics if the element counts differ, or if the columns of the view are not adjacent in
+    /// memory. The latter happens for a view with fewer rows than the matrix it borrows from.
+    /// Such a view cannot be reshaped without copying, so convert it with `into_owned()` first.
     fn reshape_generic(self, nrows: R2, ncols: C2) -> Self::Output {
         let (r1, c1) = self.shape();
         assert_eq!(nrows.value() * ncols.value(), r1.value() * c1.value());
+        assert_view_columns_are_adjacent(r1.value(), c1.value(), self.strides.1.value());
         let ptr = self.ptr();
         let new_shape = (nrows, ncols);
         let strides = (U1::name(), nrows);
@@ -1254,9 +1275,15 @@ where
 {
     type Output = ViewStorageMut<'a, T, R2, C2, U1, R2>;
 
+    /// # Panics
+    ///
+    /// Panics if the element counts differ, or if the columns of the view are not adjacent in
+    /// memory. The latter happens for a view with fewer rows than the matrix it borrows from.
+    /// Such a view cannot be reshaped without copying, so convert it with `into_owned()` first.
     fn reshape_generic(mut self, nrows: R2, ncols: C2) -> Self::Output {
         let (r1, c1) = self.shape();
         assert_eq!(nrows.value() * ncols.value(), r1.value() * c1.value());
+        assert_view_columns_are_adjacent(r1.value(), c1.value(), self.strides.1.value());
         let ptr = self.ptr_mut();
         let new_shape = (nrows, ncols);
         let strides = (U1::name(), nrows);
