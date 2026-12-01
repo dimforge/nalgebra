@@ -115,3 +115,10 @@ fn test_cholesky(a: Matrix5<f64>) {
     let cs_l_mat = DMatrix::from(&cs_l);
     assert_matrix_eq!(l, cs_l_mat, comp = abs, tol = 1e-12);
 }
+
+#[test]
+#[should_panic(expected = "Dimension mismatch")]
+fn cholesky_solve_panics_on_rhs_row_mismatch() {
+    let cholesky = CscCholesky::factor(&CscMatrix::<f64>::identity(3)).unwrap();
+    let _ = cholesky.solve(&DMatrix::<f64>::zeros(4, 2));
+}

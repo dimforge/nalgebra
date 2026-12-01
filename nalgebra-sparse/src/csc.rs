@@ -401,8 +401,7 @@ impl<T> CscMatrix<T> {
 
     /// Disassembles the CSC matrix into its underlying offset, index and value arrays.
     ///
-    /// If the matrix contains the sole reference to the sparsity pattern,
-    /// then the data is returned as-is. Otherwise, the sparsity pattern is cloned.
+    /// The arrays are moved out of the matrix and returned as-is, without any copying.
     ///
     /// Examples
     /// --------
