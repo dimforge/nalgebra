@@ -8,7 +8,17 @@ use crate::base::{DefaultAllocator, OMatrix, SquareMatrix};
 use crate::linalg::lu;
 
 impl<T: ComplexField, D: Dim, S: Storage<T, D, D>> SquareMatrix<T, D, S> {
-    /// Attempts to invert this square matrix.
+    /// Attempts to invert this square matrix, consuming it and returning `None` if it is singular.
+    ///
+    /// To keep an owned matrix for later use, invert a clone:
+    ///
+    /// ```
+    /// use nalgebra::DMatrix;
+    ///
+    /// let matrix = DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 4.0]);
+    /// let inverse = matrix.clone().try_inverse().unwrap();
+    /// assert_eq!(&matrix * inverse, DMatrix::identity(2, 2));
+    /// ```
     ///
     /// # Panics
     ///
@@ -33,10 +43,10 @@ impl<T: ComplexField, D: Dim, S: StorageMut<T, D, D>> SquareMatrix<T, D, S> {
     ///
     /// - For small dimensions (`n < 5`), the matrix is left unchanged if the inversion fails.
     /// - For dimensions `n >= 5`, the matrix may be **partially modified** even if the inversion fails,
-    ///   because LU decomposition is used and it modifies the matrix in-place.
+    ///   because the LU inversion uses the matrix as its output buffer.
     ///
-    /// If you need to preserve the original matrix regardless of success or failure,
-    /// consider using [`Self::try_inverse`] instead.
+    /// To preserve the original matrix regardless of success or failure, call
+    /// [`try_inverse`](Self::try_inverse) on a clone.
     ///
     /// # Panics
     ///
