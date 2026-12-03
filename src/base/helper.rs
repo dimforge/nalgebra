@@ -37,7 +37,7 @@ where
 /// buffer look valid (issue #1620).
 #[inline]
 pub(crate) fn matrix_len(nrows: usize, ncols: usize) -> usize {
-    nrows.checked_mul(ncols).expect(
-        "Matrix dimensions are too large: nrows * ncols overflows usize.",
-    )
+    nrows
+        .checked_mul(ncols)
+        .expect("Matrix dimensions are too large: nrows * ncols overflows usize.")
 }

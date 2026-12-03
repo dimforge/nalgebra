@@ -53,7 +53,12 @@ impl<'a, T: Scalar, R: Dim, C: Dim, RStride: Dim, CStride: Dim>
         let required = ncols
             .value()
             .checked_mul(cstride.value())
-            .and_then(|cs| nrows.value().checked_mul(rstride.value()).and_then(|rs| cs.checked_add(rs)))
+            .and_then(|cs| {
+                nrows
+                    .value()
+                    .checked_mul(rstride.value())
+                    .and_then(|rs| cs.checked_add(rs))
+            })
             .and_then(|span| span.checked_add(1));
         assert!(
             required.is_some()
@@ -210,7 +215,12 @@ impl<'a, T: Scalar, R: Dim, C: Dim, RStride: Dim, CStride: Dim>
         let required = ncols
             .value()
             .checked_mul(cstride.value())
-            .and_then(|cs| nrows.value().checked_mul(rstride.value()).and_then(|rs| cs.checked_add(rs)))
+            .and_then(|cs| {
+                nrows
+                    .value()
+                    .checked_mul(rstride.value())
+                    .and_then(|rs| cs.checked_add(rs))
+            })
             .and_then(|span| span.checked_add(1));
         assert!(
             required.is_some()

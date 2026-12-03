@@ -3,9 +3,9 @@
 use std::any::Any;
 
 use crate::StorageMut;
-use crate::base::helper::matrix_len;
 use crate::base::constraint::{SameNumberOfColumns, SameNumberOfRows, ShapeConstraint};
 use crate::base::dimension::{Dim, U1};
+use crate::base::helper::matrix_len;
 use crate::base::{DefaultAllocator, Scalar};
 use crate::storage::{IsContiguous, RawStorageMut};
 use std::fmt::Debug;

@@ -11,12 +11,12 @@ use alloc::vec::Vec;
 
 use super::Const;
 use crate::base::Scalar;
-use crate::base::helper::matrix_len;
 use crate::base::allocator::{Allocator, Reallocator};
 use crate::base::array_storage::ArrayStorage;
 use crate::base::dimension::Dim;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::base::dimension::{DimName, Dyn};
+use crate::base::helper::matrix_len;
 use crate::base::storage::{RawStorage, RawStorageMut, Storage};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::base::vec_storage::VecStorage;

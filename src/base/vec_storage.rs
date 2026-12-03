@@ -2,10 +2,10 @@
 use alloc::vec::Vec;
 
 use crate::base::allocator::Allocator;
-use crate::base::helper::matrix_len;
 use crate::base::constraint::{SameNumberOfRows, ShapeConstraint};
 use crate::base::default_allocator::DefaultAllocator;
 use crate::base::dimension::{Dim, DimName, Dyn, U1};
+use crate::base::helper::matrix_len;
 use crate::base::storage::{IsContiguous, Owned, RawStorage, RawStorageMut, ReshapableStorage};
 use crate::base::{Scalar, Vector};
 

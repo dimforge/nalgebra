@@ -1405,7 +1405,13 @@ fn wrapped_dimensions_reshape() {
 fn wrapped_dimensions_from_slice_with_strides() {
     let data = [0u8; 4];
     let dimension = 1usize << 32;
-    let _ = na::DMatrixView::from_slice_with_strides(&data, dimension, dimension, usize::MAX, usize::MAX);
+    let _ = na::DMatrixView::from_slice_with_strides(
+        &data,
+        dimension,
+        dimension,
+        usize::MAX,
+        usize::MAX,
+    );
 }
 
 #[test]

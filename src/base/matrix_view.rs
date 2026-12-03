@@ -3,10 +3,10 @@ use std::ops::{Range, RangeFrom, RangeFull, RangeInclusive, RangeTo};
 use std::slice;
 
 use crate::ReshapableStorage;
-use crate::base::helper::matrix_len;
 use crate::base::allocator::Allocator;
 use crate::base::default_allocator::DefaultAllocator;
 use crate::base::dimension::{Const, Dim, DimName, Dyn, IsNotStaticOne, U1};
+use crate::base::helper::matrix_len;
 use crate::base::iter::MatrixIter;
 use crate::base::storage::{IsContiguous, Owned, RawStorage, RawStorageMut, Storage};
 use crate::base::{Matrix, Scalar};
@@ -1251,7 +1251,10 @@ where
 
     fn reshape_generic(self, nrows: R2, ncols: C2) -> Self::Output {
         let (r1, c1) = self.shape();
-        assert_eq!(matrix_len(nrows.value(), ncols.value()), matrix_len(r1.value(), c1.value()));
+        assert_eq!(
+            matrix_len(nrows.value(), ncols.value()),
+            matrix_len(r1.value(), c1.value())
+        );
         let ptr = self.ptr();
         let new_shape = (nrows, ncols);
         let strides = (U1::name(), nrows);
@@ -1273,7 +1276,10 @@ where
 
     fn reshape_generic(mut self, nrows: R2, ncols: C2) -> Self::Output {
         let (r1, c1) = self.shape();
-        assert_eq!(matrix_len(nrows.value(), ncols.value()), matrix_len(r1.value(), c1.value()));
+        assert_eq!(
+            matrix_len(nrows.value(), ncols.value()),
+            matrix_len(r1.value(), c1.value())
+        );
         let ptr = self.ptr_mut();
         let new_shape = (nrows, ncols);
         let strides = (U1::name(), nrows);
