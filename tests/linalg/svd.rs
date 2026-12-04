@@ -513,3 +513,24 @@ fn svd_regression_issue_1313() {
     let m2 = svd.recompose().unwrap();
     assert_relative_eq!(&m, &m2, epsilon = 1e-5);
 }
+
+#[test]
+// Exercises bug reported in issue #1612 of nalgebra (https://github.com/dimforge/nalgebra/issues/1612)
+fn svd_regression_issue_1612() {
+    let m = nalgebra::dmatrix![2.27, -2.5e-6; 0.0, 9.008];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-13);
+}
+
+#[test]
+// Tiny smallest singular value with a large off-diagonal entry: the left singular vectors
+// must not be computed from a cancelling `M * x_min`.
+fn svd_2x2_tiny_singular_value() {
+    let m = nalgebra::dmatrix![0.087, -8.34; 0.0, -1.07e-8];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-13);
+
+    let m = nalgebra::dmatrix![0.087f32, -8.34; 0.0, -1.07e-8];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-5);
+}

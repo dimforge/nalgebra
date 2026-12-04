@@ -866,21 +866,31 @@ fn compute_2x2_uptrig_svd<T: RealField>(
     let denom = (m11.clone() + m22.clone()).hypot(m12.clone())
         + (m11.clone() - m22.clone()).hypot(m12.clone());
 
-    // NOTE: v1 is the singular value that is the closest to m22.
-    // This prevents cancellation issues when constructing the vector `csv` below. If we chose
-    // otherwise, we would have v1 ~= m11 when m12 is small. This would cause catastrophic
-    // cancellation on `v1 * v1 - m11 * m11` below.
+    // NOTE: v1 is the smaller singular value, with the sign of `m11 * m22`, computed as `det / v2`
+    // to avoid cancellation.
     let mut v1 = m11.clone() * m22.clone() * two / denom.clone();
     let mut v2 = half * denom;
+    let smax = v2.clone();
 
     let mut u = None;
     let mut v_t = None;
 
     if compute_u || compute_v {
-        let (csv, sgn_v) = GivensRotation::new(
-            m11.clone() * m12.clone(),
-            v1.clone() * v1.clone() - m11.clone() * m11.clone(),
-        );
+        // The right singular vector of `v1` is proportional to either of the two expressions below
+        // (first or second row of `(MᵀM - v1² I) x = 0`). Pick the one that does not suffer from
+        // cancellation: `v1² - m11²` when `v1` is close to `m22`, or `v1² - m12² - m22²` when
+        // `v1` is close to `m11`.
+        let (csv, sgn_v) = if m11.clone().abs() < m22.clone().abs() {
+            GivensRotation::new(
+                v1.clone() * v1.clone() - m12.clone() * m12.clone() - m22.clone() * m22.clone(),
+                m11.clone() * m12.clone(),
+            )
+        } else {
+            GivensRotation::new(
+                m11.clone() * m12.clone(),
+                v1.clone() * v1.clone() - m11.clone() * m11.clone(),
+            )
+        };
         v1 *= sgn_v.clone();
         v2 *= sgn_v;
 
@@ -888,8 +898,13 @@ fn compute_2x2_uptrig_svd<T: RealField>(
             v_t = Some(csv.clone());
         }
 
-        let cu = (m11.scale(csv.c()) + m12 * csv.s()) / v1.clone();
-        let su = (m22 * csv.s()) / v1.clone();
+        // `M * x_min` cancels badly when `v1` is tiny. Since `M * x_min = (det / smax²) * J * (M * x_max)`
+        // where `J` is a rotation by 90°, build it from `x_max = (-s, c)` instead.
+        let k = m11.clone() * m22.clone() / (smax.clone() * smax);
+        let qx = m12 * csv.c() - m11 * csv.s();
+        let qy = m22 * csv.c();
+        let cu = k.clone() * qy / v1.clone();
+        let su = -(k * qx) / v1.clone();
         let (csu, sgn_u) = GivensRotation::new(cu, su);
         v1 *= sgn_u.clone();
         v2 *= sgn_u;
