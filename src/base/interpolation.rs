@@ -107,9 +107,11 @@ impl<T: RealField, D: Dim, S: Storage<T, D>> Unit<Vector<T, D, S>> {
     {
         let c_hang = self.dot(rhs);
 
-        // self == other
+        // Nearly identical vectors. acos(c_hang) = 0 for c_hang >= 1, so the path below would
+        // divide by zero. Instead we fall back to normalized linear interpolation, which is within
+        // a ULP of spherical interpolation at such small angles.
         if c_hang >= T::one() {
-            return Some(Unit::new_unchecked(self.clone_owned()));
+            return Some(Unit::new_normalize(self.lerp(rhs, t)));
         }
 
         let hang = c_hang.clone().acos();
