@@ -1365,3 +1365,21 @@ fn abs_diff_eq_nonmatching_shapes() {
 
     a.abs_diff_eq(&b, 1e-6);
 }
+
+#[test]
+fn slerp_nearly_identical_unit_vectors() {
+    use nalgebra::vector;
+    use nalgebra::Unit;
+
+    let v1 = Unit::new_normalize(vector![1.0_f32, 0.0]);
+    let angle = 1e-4f32;
+    let v2 = Unit::new_normalize(vector![angle.cos(), angle.sin()]);
+
+    // Make sure we actually hit the dot product >= 1.0 branch we're trying to test here.
+    assert_eq!(v1.dot(&v2), 1.0);
+
+    let half_angle = angle * 0.5;
+    let halfway = Unit::new_normalize(vector![half_angle.cos(), half_angle.sin()]);
+
+    assert_relative_eq!(v1.slerp(&v2, 0.5), halfway);
+}
