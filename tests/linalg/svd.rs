@@ -521,3 +521,16 @@ fn svd_regression_issue_1612() {
     let m2 = m.clone().svd(true, true).recompose().unwrap();
     assert_relative_eq!(m, m2, epsilon = 1.0e-13);
 }
+
+#[test]
+// Tiny smallest singular value with a large off-diagonal entry: the left singular vectors
+// must not be computed from a cancelling `M * x_min`.
+fn svd_2x2_tiny_singular_value() {
+    let m = nalgebra::dmatrix![0.087, -8.34; 0.0, -1.07e-8];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-13);
+
+    let m = nalgebra::dmatrix![0.087f32, -8.34; 0.0, -1.07e-8];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-5);
+}
