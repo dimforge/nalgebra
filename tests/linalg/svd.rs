@@ -513,3 +513,11 @@ fn svd_regression_issue_1313() {
     let m2 = svd.recompose().unwrap();
     assert_relative_eq!(&m, &m2, epsilon = 1e-5);
 }
+
+#[test]
+// Exercises bug reported in issue #1612 of nalgebra (https://github.com/dimforge/nalgebra/issues/1612)
+fn svd_regression_issue_1612() {
+    let m = nalgebra::dmatrix![2.27, -2.5e-6; 0.0, 9.008];
+    let m2 = m.clone().svd(true, true).recompose().unwrap();
+    assert_relative_eq!(m, m2, epsilon = 1.0e-13);
+}

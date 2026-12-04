@@ -877,10 +877,21 @@ fn compute_2x2_uptrig_svd<T: RealField>(
     let mut v_t = None;
 
     if compute_u || compute_v {
-        let (csv, sgn_v) = GivensRotation::new(
-            m11.clone() * m12.clone(),
-            v1.clone() * v1.clone() - m11.clone() * m11.clone(),
-        );
+        // The right singular vector of `v1` is proportional to either of the two expressions below
+        // (first or second row of `(MᵀM - v1² I) x = 0`). Pick the one that does not suffer from
+        // cancellation: `v1² - m11²` when `v1` is close to `m22`, or `v1² - m12² - m22²` when
+        // `v1` is close to `m11`.
+        let (csv, sgn_v) = if m11.clone().abs() < m22.clone().abs() {
+            GivensRotation::new(
+                v1.clone() * v1.clone() - m12.clone() * m12.clone() - m22.clone() * m22.clone(),
+                m11.clone() * m12.clone(),
+            )
+        } else {
+            GivensRotation::new(
+                m11.clone() * m12.clone(),
+                v1.clone() * v1.clone() - m11.clone() * m11.clone(),
+            )
+        };
         v1 *= sgn_v.clone();
         v2 *= sgn_v;
 
