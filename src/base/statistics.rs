@@ -314,7 +314,7 @@ impl<T: Scalar, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
      * Variance computation.
      *
      */
-    /// The variance of all the elements of this matrix.
+    /// The population variance of all the elements of this matrix.
     ///
     /// # Example
     ///
@@ -344,7 +344,7 @@ impl<T: Scalar, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         }
     }
 
-    /// The variance of all the rows of this matrix.
+    /// The population variance of all the rows of this matrix.
     ///
     /// Use `.row_variance_tr` if you need the result in a column vector instead.
     /// # Example
@@ -366,7 +366,7 @@ impl<T: Scalar, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         self.compress_rows(|col| col.variance())
     }
 
-    /// The variance of all the rows of this matrix. The result is transposed and returned as a column vector.
+    /// The population variance of all the rows of this matrix. The result is transposed and returned as a column vector.
     ///
     /// # Example
     ///
@@ -387,7 +387,7 @@ impl<T: Scalar, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         self.compress_rows_tr(|col| col.variance())
     }
 
-    /// The variance of all the columns of this matrix.
+    /// The population variance of all the columns of this matrix.
     ///
     /// # Example
     ///
