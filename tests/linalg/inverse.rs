@@ -77,7 +77,7 @@ fn matrix5_try_inverse() {
        -1.3400e+01,   4.6000e+00,  -1.4000e+00,   4.0000e-01, -2.0000e-01);
     let a_inv = a.try_inverse().expect("Matrix is not invertible");
 
-    assert_relative_eq!(a_inv, expected_inverse, max_relative=1e-4);
+    assert_relative_eq!(a_inv, expected_inverse, epsilon = 1e-15, max_relative = 1e-4);
 }
 
 #[test]

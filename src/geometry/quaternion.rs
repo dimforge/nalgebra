@@ -975,6 +975,10 @@ impl<T: RealField + AbsDiffEq<Epsilon = T>> AbsDiffEq for Quaternion<T> {
 
 impl<T: RealField + RelativeEq<Epsilon = T>> RelativeEq for Quaternion<T> {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }
@@ -1711,6 +1715,10 @@ impl<T: RealField + AbsDiffEq<Epsilon = T>> AbsDiffEq for UnitQuaternion<T> {
 
 impl<T: RealField + RelativeEq<Epsilon = T>> RelativeEq for UnitQuaternion<T> {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }
