@@ -80,9 +80,95 @@ fn quaternion_euler_angles_issue_494() {
         0.69942284,
     ));
     let angs = quat.euler_angles();
-    assert_eq!(angs.0, 2.8461843);
-    assert_eq!(angs.1, f32::frac_pi_2());
-    assert_eq!(angs.2, 0.0);
+    // This matrix has `r20 = -1.0000001` (so `asin` would give NaN) but `cos(pitch)` is about 4.6e-5,
+    // well above the `f32` epsilon: the pitch is just under a quarter turn and the other two angles
+    // are defined, so they are extracted instead of being reported as gimbal locked (roll 2.8461843,
+    // yaw 0, max matrix-entry round-trip error 4.5e-5 on the base, 1.2e-7 now).
+    assert!(angs.0.is_finite() && angs.2.is_finite());
+    assert_relative_eq!(angs.1, f32::frac_pi_2(), epsilon = 1.0e-4);
+    let err = euler_round_trip_error(&quat.to_rotation_matrix());
+    assert!(err < 1.0e-6, "max matrix-entry error {err:e}");
+}
+
+#[test]
+fn quaternion_euler_angles_issue_1624() {
+    for pitch in [f64::frac_pi_2(), -f64::frac_pi_2(), 0.3] {
+        for roll in [0.0, 0.4] {
+            let mut quat = UnitQuaternion::from_euler_angles(roll, pitch, 1.0);
+            quat.renormalize();
+            let (roll, pitch, yaw) = quat.euler_angles();
+
+            assert_relative_eq!(
+                UnitQuaternion::from_euler_angles(roll, pitch, yaw).to_rotation_matrix(),
+                quat.to_rotation_matrix(),
+                epsilon = 1.0e-10
+            );
+        }
+    }
+}
+
+/// Largest absolute matrix-entry difference between `rot` and the rotation rebuilt from its
+/// extracted Euler angles.
+fn euler_round_trip_error<T: RealField + Copy>(rot: &Rotation3<T>) -> T {
+    let (roll, pitch, yaw) = rot.euler_angles();
+    let rebuilt = Rotation3::from_euler_angles(roll, pitch, yaw);
+    rot.matrix()
+        .iter()
+        .zip(rebuilt.matrix().iter())
+        .map(|(a, b)| (*a - *b).abs())
+        .fold(T::zero(), |max, err| if err > max { err } else { max })
+}
+
+#[test]
+fn rotation_euler_angles_near_quarter_pitch_f32() {
+    // `cos(pitch)` is about 3e-4 here: far from gimbal lock for `f32`, but below
+    // `sqrt(f32::EPSILON)`. Measured max matrix-entry round-trip error: 4.17e-5 on the base, 2.76e-4
+    // when `cos(pitch) < sqrt(epsilon)` counts as gimbal lock, 0 with the `atan2`/`hypot`
+    // extraction. The 1e-6 bound is 4x the `f32` sweep maximum below (2.4e-7) and 40x under the base.
+    let rot = Rotation3::from_euler_angles(0.4_f32, f32::frac_pi_2() - 3.0e-4, 1.0);
+    let err = euler_round_trip_error(&rot);
+    assert!(err < 1.0e-6, "max matrix-entry error {err:e}");
+}
+
+// Rotations near and away from gimbal lock, built from normalized quaternions, with both signs of
+// the pitch.
+fn euler_sweep_error<T: RealField + Copy>(offsets: &[f64]) -> T {
+    let angle = |x: f64| na::convert::<f64, T>(x);
+    let mut pitches = vec![0.0, 0.3, -0.3];
+    for offset in offsets {
+        pitches.push(f64::frac_pi_2() - offset);
+        pitches.push(-f64::frac_pi_2() + offset);
+    }
+
+    let mut max = T::zero();
+    for roll in [-2.5, -1.0, 0.0, 0.4, 1.3, 3.0] {
+        for &pitch in &pitches {
+            for yaw in [-3.0, -0.7, 0.0, 1.0, 2.9] {
+                let mut quat =
+                    UnitQuaternion::from_euler_angles(angle(roll), angle(pitch), angle(yaw));
+                quat.renormalize();
+                let err = euler_round_trip_error(&quat.to_rotation_matrix());
+                if err > max {
+                    max = err;
+                }
+            }
+        }
+    }
+    max
+}
+
+#[test]
+fn rotation_euler_angles_sweep_near_gimbal_lock() {
+    // Offsets of the pitch from a quarter turn, from far away down to cos(pitch) of about 1e-5
+    // (`f32`) and 1e-9 (`f64`).
+    // Measured max error on this sweep: 2.4e-7 (`f32`, 1.46e-3 on the base) and 4.4e-16 (`f64`).
+    // The bounds are about 4x and 20x above these, and 40x below the 4.17e-5 the base gives at a
+    // single near-singular `f32` point.
+    let err32 = euler_sweep_error::<f32>(&[0.5, 1.0e-1, 1.0e-2, 1.0e-3, 3.0e-4, 1.0e-4, 1.0e-5]);
+    assert!(err32 < 1.0e-6, "f32 max matrix-entry error {err32:e}");
+
+    let err64 = euler_sweep_error::<f64>(&[0.5, 1.0e-2, 1.0e-4, 3.0e-4, 1.0e-6, 1.0e-8, 1.0e-9]);
+    assert!(err64 < 1.0e-14, "f64 max matrix-entry error {err64:e}");
 }
 
 #[cfg(feature = "proptest-support")]
