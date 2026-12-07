@@ -615,6 +615,10 @@ where
     DefaultAllocator: Allocator<DimNameSum<Const<D>, U1>, DimNameSum<Const<D>, U1>>,
 {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }

@@ -434,6 +434,10 @@ impl<T: RealField> AbsDiffEq for UnitComplex<T> {
 
 impl<T: RealField> RelativeEq for UnitComplex<T> {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }

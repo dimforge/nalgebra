@@ -1764,6 +1764,10 @@ where
     T::Epsilon: Clone,
 {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }
@@ -2202,6 +2206,10 @@ where
     T::Epsilon: Clone,
 {
     #[inline]
+    fn default_relative_epsilon() -> Self::Epsilon {
+        T::default_relative_epsilon()
+    }
+
     fn default_max_relative() -> Self::Epsilon {
         T::default_max_relative()
     }

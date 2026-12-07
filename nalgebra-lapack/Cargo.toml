@@ -49,5 +49,5 @@ thiserror = "2.0"
 nalgebra = { version = "0.35", features = ["arbitrary", "rand"], path = ".." }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quickcheck = "1"
-approx = "0.5"
+approx = "0.7"
 rand = "0.8"
