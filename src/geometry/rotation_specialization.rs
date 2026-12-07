@@ -965,17 +965,20 @@ impl<T: SimdRealField> Rotation3<T> {
         // Implementation informed by "Computing Euler angles from a rotation matrix", by Gregory G. Slabaugh
         //  https://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.371.6578
         //  where roll, pitch, yaw angles are referred to as ψ, θ, ϕ,
-        // Check cos(pitch) too: sin(pitch) may round to slightly less than one at gimbal lock.
-        if self[(2, 0)].clone().abs() < T::one()
-            && self[(2, 1)].clone().hypot(self[(2, 2)].clone()) > T::default_epsilon().sqrt()
-        {
-            let pitch = -self[(2, 0)].clone().asin();
-            let theta_cos = pitch.clone().cos();
-            let roll = (self[(2, 1)].clone() / theta_cos.clone())
-                .atan2(self[(2, 2)].clone() / theta_cos.clone());
-            let yaw =
-                (self[(1, 0)].clone() / theta_cos.clone()).atan2(self[(0, 0)].clone() / theta_cos);
-            (roll, pitch, yaw)
+        // `cos(pitch)` comes from the last row with `hypot`, which stays accurate near gimbal lock
+        // (`asin` followed by `cos` rounds a small offset from a quarter turn to zero). The singular
+        // branch is only used when `cos(pitch)` is within the working precision of zero.
+        let cos_pitch = self[(2, 1)].clone().hypot(self[(2, 2)].clone());
+        if cos_pitch > T::default_epsilon() {
+            let pitch = (-self[(2, 0)].clone()).atan2(cos_pitch);
+            let yaw = self[(1, 0)].clone().atan2(self[(0, 0)].clone());
+            // Undo the rotation around Z: the second row of `Ry(pitch) * Rx(roll)` is
+            // `[0, cos(roll), -sin(roll)]`.
+            let (sin_yaw, cos_yaw) = yaw.clone().sin_cos();
+            let sin_roll = sin_yaw.clone() * self[(0, 2)].clone()
+                - cos_yaw.clone() * self[(1, 2)].clone();
+            let cos_roll = cos_yaw * self[(1, 1)].clone() - sin_yaw * self[(0, 1)].clone();
+            (sin_roll.atan2(cos_roll), pitch, yaw)
         } else if self[(2, 0)].clone() <= T::zero() {
             (
                 self[(0, 1)].clone().atan2(self[(0, 2)].clone()),
