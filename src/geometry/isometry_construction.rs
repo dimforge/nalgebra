@@ -286,6 +286,7 @@ macro_rules! look_at_isometry_construction_impl(
         ///   * target - The target position.
         ///   * up - Vertical direction. The only requirement of this parameter is to not be collinear
         ///     to `eye - at`. Non-collinearity is not checked.
+        ///     If they are collinear, the result contains `NaN` values.
         ///
         /// # Example
         ///
@@ -337,6 +338,7 @@ macro_rules! look_at_isometry_construction_impl(
         ///   * target - The target position.
         ///   * up - A vector approximately aligned with required the vertical axis. The only
         ///     requirement of this parameter is to not be collinear to `target - eye`.
+        ///     This is not checked: if they are collinear, the result contains `NaN` values.
         ///
         /// # Example
         ///
@@ -380,6 +382,7 @@ macro_rules! look_at_isometry_construction_impl(
         ///   * target - The target position.
         ///   * up - A vector approximately aligned with required the vertical axis. The only
         ///     requirement of this parameter is to not be collinear to `target - eye`.
+        ///     This is not checked: if they are collinear, the result contains `NaN` values.
         ///
         /// # Example
         ///

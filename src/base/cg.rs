@@ -195,6 +195,9 @@ impl<T: RealField> Matrix4<T> {
     ///
     /// It maps the view direction `target - eye` to the positive `z` axis and the origin to the
     /// `eye`.
+    ///
+    /// `up` must not be collinear to `target - eye`. This is not checked: if they are collinear,
+    /// the result contains `NaN` values.
     #[inline]
     pub fn face_towards(eye: &Point3<T>, target: &Point3<T>, up: &Vector3<T>) -> Self {
         IsometryMatrix3::face_towards(eye, target, up).to_homogeneous()
@@ -207,12 +210,18 @@ impl<T: RealField> Matrix4<T> {
     }
 
     /// Builds a right-handed look-at view matrix.
+    ///
+    /// `up` must not be collinear to `target - eye`. This is not checked: if they are collinear,
+    /// the result contains `NaN` values.
     #[inline]
     pub fn look_at_rh(eye: &Point3<T>, target: &Point3<T>, up: &Vector3<T>) -> Self {
         IsometryMatrix3::look_at_rh(eye, target, up).to_homogeneous()
     }
 
     /// Builds a left-handed look-at view matrix.
+    ///
+    /// `up` must not be collinear to `target - eye`. This is not checked: if they are collinear,
+    /// the result contains `NaN` values.
     #[inline]
     pub fn look_at_lh(eye: &Point3<T>, target: &Point3<T>, up: &Vector3<T>) -> Self {
         IsometryMatrix3::look_at_lh(eye, target, up).to_homogeneous()

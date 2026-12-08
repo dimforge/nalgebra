@@ -604,6 +604,7 @@ where
     ///   * up - The vertical direction. It does not need to be normalized.
     ///     The only requirement of this parameter is to not be collinear to `dir`. Non-collinearity
     ///     is not checked.
+    ///     If they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
@@ -645,6 +646,7 @@ where
     ///   * dir − The view direction. It does not need to be normalized.
     ///   * up - A vector approximately aligned with required the vertical axis. It does not need
     ///     to be normalized. The only requirement of this parameter is to not be collinear to `dir`.
+    ///     This is not checked: if they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
@@ -676,6 +678,7 @@ where
     ///   * dir − The view direction. It does not need to be normalized.
     ///   * up - A vector approximately aligned with required the vertical axis. The only
     ///     requirement of this parameter is to not be collinear to `dir`.
+    ///     This is not checked: if they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
