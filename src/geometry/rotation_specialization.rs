@@ -478,6 +478,7 @@ where
     ///   * dir - The look direction, that is, direction the matrix `z` axis will be aligned with.
     ///   * up - The vertical direction. The only requirement of this parameter is to not be
     ///     collinear to `dir`. Non-collinearity is not checked.
+    ///     If they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
@@ -534,6 +535,7 @@ where
     ///   * dir - The direction toward which the camera looks.
     ///   * up - A vector approximately aligned with required the vertical axis. The only
     ///     requirement of this parameter is to not be collinear to `dir`.
+    ///     This is not checked: if they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
@@ -565,6 +567,7 @@ where
     ///   * dir - The direction toward which the camera looks.
     ///   * up - A vector approximately aligned with required the vertical axis. The only
     ///     requirement of this parameter is to not be collinear to `dir`.
+    ///     This is not checked: if they are collinear, the result contains `NaN` values.
     ///
     /// # Example
     /// ```
