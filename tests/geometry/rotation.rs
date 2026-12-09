@@ -85,6 +85,76 @@ fn quaternion_euler_angles_issue_494() {
     assert_eq!(angs.2, 0.0);
 }
 
+#[test]
+fn quaternion_ln_identity() {
+    let id = Quaternion::<f32>::identity();
+    assert_eq!(id.ln(), Quaternion::new(0.0, 0.0, 0.0, 0.0));
+    assert_eq!(id.powf(0.5), id);
+
+    let real = Quaternion::new(3.5f32, 0.0, 0.0, 0.0);
+    assert_relative_eq!(real.ln(), Quaternion::new(3.5f32.ln(), 0.0, 0.0, 0.0));
+
+    let neg_real = Quaternion::new(-1.0f32, 0.0, 0.0, 0.0);
+    assert_eq!(neg_real.ln(), Quaternion::new(0.0, 0.0, 0.0, 0.0));
+}
+
+#[test]
+fn quaternion_powf_small_angle() {
+    let q = UnitQuaternion::from_axis_angle(&Vector3::z_axis(), 0.01f32.to_radians());
+    let half = UnitQuaternion::new_unchecked(q.into_inner().powf(0.5));
+    let expected = 0.005f32.to_radians();
+    let rel_err = (half.angle() - expected).abs() / expected;
+    assert!(
+        rel_err < 1.0e-5,
+        "got angle {} rad, expected {} rad (rel_err = {})",
+        half.angle(),
+        expected,
+        rel_err
+    );
+}
+
+#[test]
+fn quaternion_powf_preserves_sign() {
+    let q =
+        -UnitQuaternion::from_axis_angle(&Vector3::z_axis(), 170.0f32.to_radians()).into_inner();
+    let raw_half = UnitQuaternion::new_unchecked(q.powf(0.5));
+    assert_relative_eq!(raw_half.angle(), 95.0f32.to_radians(), epsilon = 1.0e-5);
+    assert_relative_eq!(
+        raw_half.axis().unwrap().into_inner(),
+        -Vector3::z(),
+        epsilon = 1.0e-5
+    );
+
+    let unit_half = UnitQuaternion::new_unchecked(q).powf(0.5);
+    assert_relative_eq!(unit_half.angle(), 85.0f32.to_radians(), epsilon = 1.0e-5);
+    assert_relative_eq!(
+        unit_half.axis().unwrap().into_inner(),
+        Vector3::z(),
+        epsilon = 1.0e-5
+    );
+}
+
+#[test]
+fn quaternion_ln_exp_round_trip() {
+    let cases = [
+        Quaternion::new(1.0f32, 2.0, 3.0, 4.0),
+        Quaternion::new(-0.5, 0.1, -0.2, 0.3),
+        Quaternion::new(0.3, -1.5, 0.7, -0.9),
+        Quaternion::identity(),
+        UnitQuaternion::from_axis_angle(&Vector3::x_axis(), 0.5).into_inner(),
+        UnitQuaternion::from_axis_angle(
+            &UnitVector3::new_normalize(Vector3::new(1.0, -2.0, 3.0)),
+            2.5,
+        )
+        .into_inner(),
+        -UnitQuaternion::from_axis_angle(&Vector3::y_axis(), 1.0).into_inner(),
+    ];
+
+    for q in cases {
+        assert_relative_eq!(q.ln().exp(), q, epsilon = 1.0e-5);
+    }
+}
+
 #[cfg(feature = "proptest-support")]
 mod proptest_tests {
     use approx::AbsDiffEq;
