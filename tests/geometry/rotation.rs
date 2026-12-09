@@ -85,6 +85,23 @@ fn quaternion_euler_angles_issue_494() {
     assert_eq!(angs.2, 0.0);
 }
 
+#[test]
+fn quaternion_exp_real() {
+    // The vector part is below the epsilon used by `exp`, so this takes the
+    // singular branch, which must still account for the scalar part.
+    let q = Quaternion::new(2.0f32, 0.0, 0.0, 0.0);
+    assert_relative_eq!(q.exp(), Quaternion::from_real(2.0f32.exp()));
+    assert_relative_eq!(q.exp_eps(1.0e-6), Quaternion::from_real(2.0f32.exp()));
+    assert_relative_eq!(
+        Quaternion::new(-1.0f32, 1.0e-9, 0.0, 0.0).exp(),
+        Quaternion::from_real((-1.0f32).exp())
+    );
+    assert_eq!(
+        Quaternion::<f32>::new(0.0, 0.0, 0.0, 0.0).exp(),
+        Quaternion::identity()
+    );
+}
+
 #[cfg(feature = "proptest-support")]
 mod proptest_tests {
     use approx::AbsDiffEq;

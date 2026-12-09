@@ -519,8 +519,8 @@ where
         self.exp_eps(T::simd_default_epsilon())
     }
 
-    /// Compute the exponential of a quaternion. Returns the identity if the vector part of this quaternion
-    /// has a norm smaller than `eps`.
+    /// Compute the exponential of a quaternion. If the vector part of this quaternion has a norm
+    /// smaller than `eps`, it is treated as zero, so the result is the real quaternion `e^w`.
     ///
     /// # Example
     /// ```
@@ -530,8 +530,11 @@ where
     /// assert_relative_eq!(q.exp_eps(1.0e-6), Quaternion::new(2.0, 5.0, 0.0, 0.0), epsilon = 1.0e-5);
     ///
     /// // Singular case.
-    /// let q = Quaternion::new(0.0000001, 0.0, 0.0, 0.0);
+    /// let q = Quaternion::new(0.0, 0.0000001, 0.0, 0.0);
     /// assert_eq!(q.exp_eps(1.0e-6), Quaternion::identity());
+    ///
+    /// let q = Quaternion::new(2.0, 0.0000001, 0.0, 0.0);
+    /// assert_eq!(q.exp_eps(1.0e-6), Quaternion::from_real(2.0f64.exp()));
     /// ```
     #[inline]
     #[must_use]
@@ -539,13 +542,16 @@ where
         let v = self.vector();
         let nn = v.norm_squared();
         let le = nn.clone().simd_le(eps.clone() * eps);
-        le.if_else(Self::identity, || {
-            let w_exp = self.scalar().simd_exp();
-            let n = nn.simd_sqrt();
-            let nv = v * (w_exp.clone() * n.clone().simd_sin() / n.clone());
+        le.if_else(
+            || Self::from_real(self.scalar().simd_exp()),
+            || {
+                let w_exp = self.scalar().simd_exp();
+                let n = nn.simd_sqrt();
+                let nv = v * (w_exp.clone() * n.clone().simd_sin() / n.clone());
 
-            Self::from_parts(w_exp * n.simd_cos(), nv)
-        })
+                Self::from_parts(w_exp * n.simd_cos(), nv)
+            },
+        )
     }
 
     /// Raise the quaternion to a given floating power.
