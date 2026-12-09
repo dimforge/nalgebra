@@ -307,14 +307,31 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         //
         // Terms that would have been negative are moved to the other side of the inequality
         // instead.
-        assert!(
-            start.0 + (steps.0 + 1) * shape.0 <= my_shape.0 + steps.0,
-            "Matrix slicing out of bounds."
-        );
-        assert!(
-            start.1 + (steps.1 + 1) * shape.1 <= my_shape.1 + steps.1,
-            "Matrix slicing out of bounds."
-        );
+        // All arithmetic is checked to prevent integer overflow from bypassing
+        // the bounds check (see GHSA-m5v3-pjfr-7ccc).
+        let rows_end = steps
+            .0
+            .checked_add(1)
+            .and_then(|s| s.checked_mul(shape.0))
+            .and_then(|v| start.0.checked_add(v))
+            .expect("Integer overflow in matrix view index computation.");
+        let rows_bound = my_shape
+            .0
+            .checked_add(steps.0)
+            .expect("Integer overflow in matrix view index computation.");
+        assert!(rows_end <= rows_bound, "Matrix slicing out of bounds.");
+
+        let cols_end = steps
+            .1
+            .checked_add(1)
+            .and_then(|s| s.checked_mul(shape.1))
+            .and_then(|v| start.1.checked_add(v))
+            .expect("Integer overflow in matrix view index computation.");
+        let cols_bound = my_shape
+            .1
+            .checked_add(steps.1)
+            .expect("Integer overflow in matrix view index computation.");
+        assert!(cols_end <= cols_bound, "Matrix slicing out of bounds.");
     }
 }
 

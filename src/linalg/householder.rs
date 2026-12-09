@@ -67,8 +67,19 @@ pub fn clear_column_unchecked<T: ComplexField, R: Dim, C: Dim>(
 where
     DefaultAllocator: Allocator<R, C> + Allocator<R>,
 {
+    let nrows = matrix.nrows();
+    // Guard against out-of-bounds access from icol + shift
+    // (see GHSA-m5v3-pjfr-7ccc).
+    let start = icol
+        .checked_add(shift)
+        .expect("Integer overflow in clear_column_unchecked offset.");
+    assert!(
+        start < nrows,
+        "clear_column_unchecked: icol + shift is out of bounds."
+    );
+
     let (mut left, mut right) = matrix.columns_range_pair_mut(icol, icol + 1..);
-    let mut axis = left.rows_range_mut(icol + shift..);
+    let mut axis = left.rows_range_mut(start..);
 
     let (reflection_norm, not_zero) = reflection_axis_mut(&mut axis);
 
@@ -78,7 +89,7 @@ where
         if let Some(work) = bilateral {
             refl.reflect_rows_with_sign(&mut right, work, sign.clone());
         }
-        refl.reflect_with_sign(&mut right.rows_range_mut(icol + shift..), sign.conjugate());
+        refl.reflect_with_sign(&mut right.rows_range_mut(start..), sign.conjugate());
     }
 
     reflection_norm
