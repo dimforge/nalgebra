@@ -645,8 +645,9 @@ where
         if let (Some(na), Some(nb)) = (a.try_normalize(T::zero()), b.try_normalize(T::zero())) {
             let c = na.cross(&nb);
 
-            if let Some(axis) = Unit::try_new(c, T::default_epsilon()) {
-                return Some(Self::from_axis_angle(&axis, na.dot(&nb).acos() * n));
+            if let Some((axis, sin)) = Unit::try_new_and_get(c, T::default_epsilon()) {
+                let cos = na.dot(&nb);
+                return Some(Self::from_axis_angle(&axis, sin.atan2(cos) * n));
             }
 
             // Zero or PI.

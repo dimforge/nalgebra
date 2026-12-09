@@ -85,6 +85,131 @@ fn quaternion_euler_angles_issue_494() {
     assert_eq!(angs.2, 0.0);
 }
 
+#[test]
+fn quaternion_rotation_between_small_angle() {
+    let theta_001 = 0.01f32.to_radians();
+    let b_001 = Vector3::new(0.0, -theta_001.sin(), theta_001.cos());
+    let q_001 = UnitQuaternion::rotation_between(&Vector3::z(), &b_001).unwrap();
+    assert!(
+        (q_001.angle() - theta_001).abs() < 1e-9,
+        "0.01 deg: got angle {}, expected {}",
+        q_001.angle(),
+        theta_001
+    );
+    let axis_001 = q_001.axis().unwrap();
+    assert!(
+        (axis_001.into_inner() - Vector3::x()).norm() < 1e-6
+            || (axis_001.into_inner() + Vector3::x()).norm() < 1e-6,
+        "0.01 deg: unexpected axis {:?}",
+        axis_001
+    );
+
+    let theta_005 = 0.05f32.to_radians();
+    let b_005 = Vector3::new(0.0, -theta_005.sin(), theta_005.cos());
+    let q_005 = UnitQuaternion::rotation_between(&Vector3::z(), &b_005).unwrap();
+    let rel_err = (q_005.angle() - theta_005).abs() / theta_005;
+    assert!(
+        rel_err < 1e-5,
+        "0.05 deg: relative error {} (got {}, expected {})",
+        rel_err,
+        q_005.angle(),
+        theta_005
+    );
+    let axis_005 = q_005.axis().unwrap();
+    assert!(
+        (axis_005.into_inner() - Vector3::x()).norm() < 1e-6
+            || (axis_005.into_inner() + Vector3::x()).norm() < 1e-6,
+        "0.05 deg: unexpected axis {:?}",
+        axis_005
+    );
+}
+
+#[test]
+fn quaternion_rotation_between_edge_cases() {
+    assert_eq!(
+        UnitQuaternion::rotation_between(&Vector3::<f32>::z(), &Vector3::z()),
+        Some(UnitQuaternion::identity())
+    );
+    assert_eq!(
+        UnitQuaternion::rotation_between(&Vector3::<f32>::z(), &(2.0f32 * Vector3::z())),
+        Some(UnitQuaternion::identity())
+    );
+    assert_eq!(
+        UnitQuaternion::rotation_between(&Vector3::<f32>::z(), &-Vector3::z()),
+        None
+    );
+
+    let q_90 = UnitQuaternion::rotation_between(&Vector3::<f32>::x(), &Vector3::y()).unwrap();
+    assert_eq!(q_90.angle(), std::f32::consts::FRAC_PI_2);
+    assert_eq!(q_90.axis().unwrap(), Vector3::z_axis());
+}
+
+#[test]
+fn rotation3_rotation_between_small_angle() {
+    // Note: Rotation3::angle() itself uses acos((trace - 1) / 2), which collapses in f32 for small
+    // angles, so extract the angle via UnitQuaternion::from_rotation_matrix and also check the
+    // rotated vector directly.
+    let theta_001 = 0.01f32.to_radians();
+    let b_001 = Vector3::new(0.0, -theta_001.sin(), theta_001.cos());
+    let r_001 = Rotation3::rotation_between(&Vector3::z(), &b_001).unwrap();
+    let angle_001 = UnitQuaternion::from_rotation_matrix(&r_001).angle();
+    assert!(
+        (angle_001 - theta_001).abs() < 1e-9,
+        "0.01 deg: got angle {}, expected {}",
+        angle_001,
+        theta_001
+    );
+    assert_relative_eq!(r_001 * Vector3::z(), b_001, epsilon = 1e-7);
+    let axis_001 = r_001.axis().unwrap();
+    assert!(
+        (axis_001.into_inner() - Vector3::x()).norm() < 1e-6
+            || (axis_001.into_inner() + Vector3::x()).norm() < 1e-6,
+        "0.01 deg: unexpected axis {:?}",
+        axis_001
+    );
+
+    let theta_005 = 0.05f32.to_radians();
+    let b_005 = Vector3::new(0.0, -theta_005.sin(), theta_005.cos());
+    let r_005 = Rotation3::rotation_between(&Vector3::z(), &b_005).unwrap();
+    let angle_005 = UnitQuaternion::from_rotation_matrix(&r_005).angle();
+    let rel_err = (angle_005 - theta_005).abs() / theta_005;
+    assert!(
+        rel_err < 1e-5,
+        "0.05 deg: relative error {} (got {}, expected {})",
+        rel_err,
+        angle_005,
+        theta_005
+    );
+    assert_relative_eq!(r_005 * Vector3::z(), b_005, epsilon = 1e-7);
+    let axis_005 = r_005.axis().unwrap();
+    assert!(
+        (axis_005.into_inner() - Vector3::x()).norm() < 1e-6
+            || (axis_005.into_inner() + Vector3::x()).norm() < 1e-6,
+        "0.05 deg: unexpected axis {:?}",
+        axis_005
+    );
+}
+
+#[test]
+fn rotation3_rotation_between_edge_cases() {
+    assert_eq!(
+        Rotation3::rotation_between(&Vector3::<f32>::z(), &Vector3::z()),
+        Some(Rotation3::identity())
+    );
+    assert_eq!(
+        Rotation3::rotation_between(&Vector3::<f32>::z(), &(2.0f32 * Vector3::z())),
+        Some(Rotation3::identity())
+    );
+    assert_eq!(
+        Rotation3::rotation_between(&Vector3::<f32>::z(), &-Vector3::z()),
+        None
+    );
+
+    let r_90 = Rotation3::rotation_between(&Vector3::<f32>::x(), &Vector3::y()).unwrap();
+    assert_eq!(r_90.angle(), std::f32::consts::FRAC_PI_2);
+    assert_eq!(r_90.axis().unwrap(), Vector3::z_axis());
+}
+
 #[cfg(feature = "proptest-support")]
 mod proptest_tests {
     use approx::AbsDiffEq;

@@ -566,18 +566,10 @@ where
         // TODO: code duplication with Rotation.
         let c = na.cross(nb);
 
-        match Unit::try_new(c, T::default_epsilon()) {
-            Some(axis) => {
+        match Unit::try_new_and_get(c, T::default_epsilon()) {
+            Some((axis, sin)) => {
                 let cos = na.dot(nb);
-
-                // The cosinus may be out of [-1, 1] because of inaccuracies.
-                if cos <= -T::one() {
-                    None
-                } else if cos >= T::one() {
-                    Some(Self::identity())
-                } else {
-                    Some(Self::from_axis_angle(&axis, cos.acos() * s))
-                }
+                Some(Self::from_axis_angle(&axis, sin.atan2(cos) * s))
             }
             None => {
                 if na.dot(nb) < T::zero() {
