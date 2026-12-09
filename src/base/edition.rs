@@ -495,12 +495,14 @@ impl<T: Scalar, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S> {
     {
         let mut m = self.into_owned();
         let (nrows, ncols) = m.shape_generic();
-        assert!(
-            i + nremove.value() <= ncols.value(),
-            "Column index out of range."
-        );
+        // Use checked arithmetic to prevent overflow from bypassing
+        // the bounds check (see GHSA-m5v3-pjfr-7ccc).
+        let end = i
+            .checked_add(nremove.value())
+            .expect("Integer overflow in column removal index computation.");
+        assert!(end <= ncols.value(), "Column index out of range.");
 
-        let need_column_shifts = nremove.value() != 0 && i + nremove.value() < ncols.value();
+        let need_column_shifts = nremove.value() != 0 && end < ncols.value();
         if need_column_shifts {
             // The first `deleted_i * nrows` are left untouched.
             let copied_value_start = i + nremove.value();
@@ -789,6 +791,14 @@ impl<T: Scalar, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S> {
         unsafe {
             let m = self.into_owned();
             let (nrows, ncols) = m.shape_generic();
+
+            // Guard against integer overflow in dimension addition
+            // (see GHSA-m5v3-pjfr-7ccc).
+            assert!(
+                nrows.value().checked_add(ninsert.value()).is_some(),
+                "Row insertion would overflow matrix dimensions."
+            );
+
             let mut res = Matrix::from_data(DefaultAllocator::reallocate_copy(
                 nrows.add(ninsert),
                 ncols,
@@ -1145,7 +1155,9 @@ unsafe fn compress_rows<T: Scalar>(
 // The `data` buffer is assumed to contained at least `(nrows + ninsert) * ncols` elements.
 unsafe fn extend_rows<T>(data: &mut [T], nrows: usize, ncols: usize, i: usize, ninsert: usize) {
     unsafe {
-        let new_nrows = nrows + ninsert;
+        let new_nrows = nrows
+            .checked_add(ninsert)
+            .expect("Integer overflow in extend_rows dimension computation.");
 
         if new_nrows == 0 || ncols == 0 {
             return; // Nothing to do as the output matrix is empty.
