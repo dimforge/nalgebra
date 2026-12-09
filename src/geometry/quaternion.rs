@@ -500,8 +500,17 @@ where
         let n = self.norm();
         let v = self.vector();
         let s = self.scalar();
+        let vn = v.norm();
+        let theta = vn.clone().simd_atan2(s);
+        // When v == 0 the quaternion is real and has no axis: for s > 0 the
+        // log's vector part is 0; for s < 0 the log is multi-valued (angle pi
+        // about any axis) and we return a zero vector part.
+        let scale = vn
+            .clone()
+            .simd_eq(T::zero())
+            .if_else(T::zero, || theta / vn);
 
-        Self::from_parts(n.clone().simd_ln(), v.normalize() * (s / n).simd_acos())
+        Self::from_parts(n.simd_ln(), v * scale)
     }
 
     /// Compute the exponential of a quaternion.
