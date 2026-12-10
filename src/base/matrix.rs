@@ -529,6 +529,8 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
 
     /// Tests whether `self` and `rhs` are equal up to a given epsilon.
     ///
+    /// Returns `false` if the two matrices do not have the same shape.
+    ///
     /// See `relative_eq` from the `RelativeEq` trait for more details.
     #[inline]
     #[must_use]
@@ -546,13 +548,16 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         T::Epsilon: Clone,
         ShapeConstraint: SameNumberOfRows<R, R2> + SameNumberOfColumns<C, C2>,
     {
-        assert!(self.shape() == other.shape());
-        self.iter()
-            .zip(other.iter())
-            .all(|(a, b)| a.relative_eq(b, eps.clone(), max_relative.clone()))
+        self.shape() == other.shape()
+            && self
+                .iter()
+                .zip(other.iter())
+                .all(|(a, b)| a.relative_eq(b, eps.clone(), max_relative.clone()))
     }
 
     /// Tests whether `self` and `rhs` are exactly equal.
+    ///
+    /// Returns `false` if the two matrices do not have the same shape.
     #[inline]
     #[must_use]
     #[allow(clippy::should_implement_trait)]
@@ -564,8 +569,7 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         SB: RawStorage<T, R2, C2>,
         ShapeConstraint: SameNumberOfRows<R, R2> + SameNumberOfColumns<C, C2>,
     {
-        assert!(self.shape() == other.shape());
-        self.iter().zip(other.iter()).all(|(a, b)| *a == *b)
+        self.shape() == other.shape() && self.iter().zip(other.iter()).all(|(a, b)| *a == *b)
     }
 
     /// Moves this matrix into one that owns its data.
@@ -1750,10 +1754,11 @@ where
 
     #[inline]
     fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool {
-        assert!(self.shape() == other.shape());
-        self.iter()
-            .zip(other.iter())
-            .all(|(a, b)| a.abs_diff_eq(b, epsilon.clone()))
+        self.shape() == other.shape()
+            && self
+                .iter()
+                .zip(other.iter())
+                .all(|(a, b)| a.abs_diff_eq(b, epsilon.clone()))
     }
 }
 
@@ -1792,10 +1797,11 @@ where
 
     #[inline]
     fn ulps_eq(&self, other: &Self, epsilon: Self::Epsilon, max_ulps: u32) -> bool {
-        assert!(self.shape() == other.shape());
-        self.iter()
-            .zip(other.iter())
-            .all(|(a, b)| a.ulps_eq(b, epsilon.clone(), max_ulps))
+        self.shape() == other.shape()
+            && self
+                .iter()
+                .zip(other.iter())
+                .all(|(a, b)| a.ulps_eq(b, epsilon.clone(), max_ulps))
     }
 }
 

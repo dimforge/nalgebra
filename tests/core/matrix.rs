@@ -1355,13 +1355,30 @@ fn abs_diff_eq_basic_test() {
 }
 
 #[test]
-#[should_panic]
-fn abs_diff_eq_nonmatching_shapes() {
-    use approx::AbsDiffEq;
+fn approx_eq_nonmatching_shapes() {
+    use approx::{AbsDiffEq, RelativeEq, UlpsEq};
     use nalgebra_macros::dvector;
 
     let a = dvector![1.0, 2.0, 3.0];
     let b = dvector![1.0, 2.0];
 
-    a.abs_diff_eq(&b, 1e-6);
+    assert!(!a.abs_diff_eq(&b, 1e-6));
+    assert!(!b.abs_diff_eq(&a, 1e-6));
+    assert!(!RelativeEq::relative_eq(&a, &b, 1e-6, 1e-6));
+    assert!(!a.ulps_eq(&b, 1e-6, 4));
+}
+
+#[test]
+fn eq_nonmatching_shapes() {
+    // Same number of elements, different shapes.
+    let a = DMatrix::from_element(2, 3, 1.0);
+    let b = DMatrix::from_element(3, 2, 1.0);
+    let c = DMatrix::from_element(2, 2, 1.0);
+
+    assert!(!a.eq(&b));
+    assert!(!a.eq(&c));
+    assert!(!a.relative_eq(&b, 1e-6, 1e-6));
+    assert!(!a.relative_eq(&c, 1e-6, 1e-6));
+    assert!(a.relative_eq(&a.clone(), 1e-6, 1e-6));
+    assert_ne!(a, b);
 }
