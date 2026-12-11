@@ -19,6 +19,12 @@ use crate::geometry::Reflection;
 pub fn reflection_axis_mut<T: ComplexField, D: Dim, S: StorageMut<T, D>>(
     column: &mut Vector<T, D, S>,
 ) -> (T, bool) {
+    // The `vget_unchecked(0)` calls below need at least one element.
+    if column.is_empty() {
+        // Reflection is unnecessary on an empty vector
+        return (T::zero(), false);
+    }
+
     let reflection_sq_norm = column.norm_squared();
     let reflection_norm = reflection_sq_norm.clone().sqrt();
 
