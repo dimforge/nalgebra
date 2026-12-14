@@ -406,6 +406,42 @@ fn svd3_fail() {
 }
 
 #[test]
+fn svd_regression_issue_1215() {
+    // Rounding in the 3x3 QR step can reverse either pair of nearly equal singular values.
+    for m in [
+        nalgebra::matrix![
+            0.0f32,  1.0, -1.0;
+            1.0,    -1.0, -1.0;
+           -1.0,    -1.0, -1.0
+        ],
+        nalgebra::matrix![
+            1.0f32, -1.0, -1.0;
+           -1.0,     1.0, -1.0;
+           -1.0,    -1.0, -1.0
+        ],
+    ] {
+        let svd = m.svd(true, true);
+        assert!(is_sorted_descending(svd.singular_values.as_slice()));
+        assert_relative_eq!(svd.recompose().unwrap(), m, epsilon = 1.0e-5);
+
+        let values_only = m.try_svd(false, false, 5.0 * f32::EPSILON, 100).unwrap();
+        assert_eq!(values_only.singular_values, svd.singular_values);
+    }
+}
+
+#[test]
+fn svd3_large_finite_input_does_not_panic() {
+    // QR can produce a NaN alongside two finite singular values in ascending order.
+    let x = f32::MAX.sqrt() / 2.0;
+    let m = nalgebra::matrix![
+        0.0, x, 0.0;
+        x, 0.0, 0.0;
+        0.0, 0.0, x
+    ];
+    let _ = m.try_svd(false, false, 5.0 * f32::EPSILON, 64);
+}
+
+#[test]
 fn svd_err() {
     let m = DMatrix::from_element(10, 10, 0.0);
     let svd = m.clone().svd(false, false);

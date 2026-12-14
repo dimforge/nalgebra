@@ -1,6 +1,7 @@
 #[cfg(feature = "serde-serialize-no-std")]
 use serde::{Deserialize, Serialize};
 use std::any::TypeId;
+use std::cmp::Ordering;
 
 use approx::AbsDiffEq;
 use num::{One, Zero};
@@ -82,7 +83,7 @@ where
             && TypeId::of::<Self>() == TypeId::of::<SVD<T::RealField, U2, U2>>()
     }
 
-    fn use_special_always_ordered_svd3() -> bool {
+    fn use_special_svd3() -> bool {
         TypeId::of::<OMatrix<T, R, C>>() == TypeId::of::<Matrix3<T::RealField>>()
             && TypeId::of::<Self>() == TypeId::of::<SVD<T::RealField, U3, U3>>()
     }
@@ -133,7 +134,7 @@ where
             let result = super::svd2::svd_ordered2(matrix, compute_u, compute_v);
             let typed_result: &Self = unsafe { std::mem::transmute(&result) };
             return Some(typed_result.clone());
-        } else if Self::use_special_always_ordered_svd3() {
+        } else if Self::use_special_svd3() {
             // SAFETY: the reference transmutes are OK since we checked that the types match exactly.
             let matrix: &Matrix3<T::RealField> = unsafe { std::mem::transmute(&matrix) };
             let result = super::svd3::svd_ordered3(matrix, compute_u, compute_v, eps, max_niter);
@@ -690,7 +691,7 @@ where
     pub fn new(matrix: OMatrix<T, R, C>, compute_u: bool, compute_v: bool) -> Self {
         let mut svd = Self::new_unordered(matrix, compute_u, compute_v);
 
-        if !Self::use_special_always_ordered_svd3() && !Self::use_special_always_ordered_svd2() {
+        if svd.needs_sorting() {
             svd.sort_by_singular_values();
         }
 
@@ -717,13 +718,27 @@ where
         max_niter: usize,
     ) -> Option<Self> {
         Self::try_new_unordered(matrix, compute_u, compute_v, eps, max_niter).map(|mut svd| {
-            if !Self::use_special_always_ordered_svd3() && !Self::use_special_always_ordered_svd2()
-            {
+            if svd.needs_sorting() {
                 svd.sort_by_singular_values();
             }
 
             svd
         })
+    }
+
+    fn needs_sorting(&self) -> bool {
+        if Self::use_special_svd3() {
+            // The 3x3 algorithm orders the columns before QR, but rounding can
+            // change the order of the final singular values. Only sort if both
+            // pairs are comparable, since sorting a NaN would panic.
+            let s = &self.singular_values;
+            matches!(
+                (s[0].partial_cmp(&s[1]), s[1].partial_cmp(&s[2])),
+                (Some(Ordering::Less), Some(_)) | (Some(_), Some(Ordering::Less))
+            )
+        } else {
+            !Self::use_special_always_ordered_svd2()
+        }
     }
 
     /// Sort the estimated components of the SVD by its singular values in descending order.
