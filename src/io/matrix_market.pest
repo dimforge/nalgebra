@@ -1,4 +1,4 @@
-WHITESPACE = _{ " " }
+WHITESPACE = _{ " " | "\t" }
 
 Comments = _{ "%" ~ (!NEWLINE ~ ANY)* }
 Header = { "%%" ~ (!NEWLINE ~ ANY)* }
@@ -9,8 +9,10 @@ Document = {
     Header ~
     (NEWLINE ~ Comments)* ~
     (NEWLINE ~ Shape) ~
-    (NEWLINE ~ Entry?)*
+    (NEWLINE ~ Entry?)* ~
+    eoi
 }
+eoi = _{ !ANY }
 Dimension = @{ ASCII_DIGIT+ }
 Value = @{ ("+" | "-")? ~ (NUMBER+ ~ ("." ~ NUMBER*)? | "." ~ NUMBER+) ~ (("e" | "E") ~ ("+" | "-")? ~ NUMBER+)? }
 Entry = { Dimension ~ Dimension ~ Value }
