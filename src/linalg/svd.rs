@@ -877,22 +877,23 @@ fn compute_2x2_uptrig_svd<T: RealField>(
     let mut v_t = None;
 
     if compute_u || compute_v {
-        let (csv, sgn_v) = GivensRotation::new(
+        let (csv, _) = GivensRotation::new(
             m11.clone() * m12.clone(),
             v1.clone() * v1.clone() - m11.clone() * m11.clone(),
         );
-        v1 *= sgn_v.clone();
-        v2 *= sgn_v;
 
         if compute_v {
             v_t = Some(csv.clone());
         }
 
-        let cu = (m11.scale(csv.c()) + m12 * csv.s()) / v1.clone();
-        let su = (m22 * csv.s()) / v1.clone();
-        let (csu, sgn_u) = GivensRotation::new(cu, su);
-        v1 *= sgn_u.clone();
-        v2 *= sgn_u;
+        // Use the second column of M * V = U * diag(v1, v2). The first column
+        // suffers from cancellation when the smaller singular value v1 is tiny.
+        let cu = m22.scale(csv.c());
+        let su = m11 * csv.s() - m12.scale(csv.c());
+        let (csu, norm) = GivensRotation::new(cu, su);
+        let sign = norm.signum();
+        v1 *= sign.clone();
+        v2 *= sign;
 
         if compute_u {
             u = Some(csu);
