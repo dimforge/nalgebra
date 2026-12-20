@@ -513,3 +513,15 @@ fn svd_regression_issue_1313() {
     let m2 = svd.recompose().unwrap();
     assert_relative_eq!(&m, &m2, epsilon = 1e-5);
 }
+
+#[test]
+fn svd_regression_issue_1650() {
+    for b in [2.0_f64, 1.0] {
+        let x = DMatrix::from_fn(19, 2, |_, j| if j == 0 { 1.0 } else { b });
+        let svd = x.clone().svd(true, true);
+        let expected = (19.0 * (1.0 + b * b)).sqrt();
+        assert_relative_eq!(svd.singular_values[0], expected, epsilon = 1.0e-12);
+        assert_relative_eq!(svd.singular_values[1], 0.0, epsilon = 1.0e-12);
+        assert_relative_eq!(svd.recompose().unwrap(), x, epsilon = 1.0e-12);
+    }
+}
