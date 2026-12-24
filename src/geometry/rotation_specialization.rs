@@ -1158,14 +1158,14 @@ impl<T: SimdRealField> Rotation3<T> {
             if extrinsic {
                 // angle1 is initialized to zero
                 if !safe1 {
-                    angles[2] = (o_t.m12 - o_t.m21).atan2(o_t.m11 + o_t.m22);
+                    angles[2] = (o_t.m21 - o_t.m12).atan2(o_t.m11 + o_t.m22);
                 } else {
                     angles[2] = -(o_t.m12 + o_t.m21).atan2(o_t.m11 - o_t.m22);
                 };
             } else {
                 // angle3 is initialized to zero
                 if !safe1 {
-                    angles[0] = (o_t.m12 - o_t.m21).atan2(o_t.m11 + o_t.m22);
+                    angles[0] = (o_t.m21 - o_t.m12).atan2(o_t.m11 + o_t.m22);
                 } else {
                     angles[0] = (o_t.m12 + o_t.m21).atan2(o_t.m11 - o_t.m22);
                 };

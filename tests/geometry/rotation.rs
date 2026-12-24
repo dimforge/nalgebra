@@ -85,6 +85,49 @@ fn quaternion_euler_angles_issue_494() {
     assert_eq!(angs.2, 0.0);
 }
 
+#[test]
+fn euler_angles_ordered_gimbal_lock_issue_1482() {
+    let axes = [Vector3::x_axis(), Vector3::y_axis(), Vector3::z_axis()];
+    let angle = |a: f64| a.to_radians();
+
+    // The issue's case: intrinsic ZYX with a pitch of -90 degrees.
+    let rot = Rotation3::from_euler_angles(0.0, angle(-90.0), angle(45.0));
+    let (angles, observable) = rot.euler_angles_ordered([axes[2], axes[1], axes[0]], false);
+    assert!(!observable);
+    assert_relative_eq!(angles[0], angle(45.0), epsilon = 1.0e-7);
+    assert_relative_eq!(angles[1], angle(-90.0), epsilon = 1.0e-7);
+    assert_relative_eq!(angles[2], 0.0, epsilon = 1.0e-7);
+
+    // Every Tait-Bryan sequence, intrinsic and extrinsic, at both gimbal locks.
+    for (i, j, k) in [
+        (0, 1, 2),
+        (0, 2, 1),
+        (1, 0, 2),
+        (1, 2, 0),
+        (2, 0, 1),
+        (2, 1, 0),
+    ] {
+        let seq = [axes[i], axes[j], axes[k]];
+        for middle in [angle(90.0), angle(-90.0)] {
+            for extrinsic in [false, true] {
+                let r = |n: usize, a: f64| Rotation3::from_axis_angle(&seq[n], a);
+                let compose = |a: [f64; 3]| {
+                    if extrinsic {
+                        r(2, a[2]) * r(1, a[1]) * r(0, a[0])
+                    } else {
+                        r(0, a[0]) * r(1, a[1]) * r(2, a[2])
+                    }
+                };
+
+                let rot = compose([angle(-30.0), middle, angle(100.0)]);
+                let (angles, observable) = rot.euler_angles_ordered(seq, extrinsic);
+                assert!(!observable);
+                assert_relative_eq!(compose(angles), rot, epsilon = 1.0e-7);
+            }
+        }
+    }
+}
+
 #[cfg(feature = "proptest-support")]
 mod proptest_tests {
     use approx::AbsDiffEq;
