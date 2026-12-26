@@ -170,6 +170,33 @@ where
     Ok(())
 }
 
+/// 4-way unrolled sparse-row dot product against a contiguous dense slice.
+#[inline]
+fn cs_row_dot_slice<T>(row_cols: &[usize], row_vals: &[T], b_col: &[T]) -> T
+where
+    T: Scalar + ClosedAddAssign + ClosedMulAssign + Zero + One,
+{
+    let mut acc0 = T::zero();
+    let mut acc1 = T::zero();
+    let mut acc2 = T::zero();
+    let mut acc3 = T::zero();
+
+    let (col_chunks, col_rem) = row_cols.as_chunks::<4>();
+    let (val_chunks, val_rem) = row_vals.as_chunks::<4>();
+    for (cc, vc) in col_chunks.iter().zip(val_chunks) {
+        acc0 += vc[0].clone() * b_col[cc[0]].clone();
+        acc1 += vc[1].clone() * b_col[cc[1]].clone();
+        acc2 += vc[2].clone() * b_col[cc[2]].clone();
+        acc3 += vc[3].clone() * b_col[cc[3]].clone();
+    }
+
+    let mut dot = (acc0 + acc1) + (acc2 + acc3);
+    for (&k, a_ik) in col_rem.iter().zip(val_rem) {
+        dot += a_ik.clone() * b_col[k].clone();
+    }
+    dot
+}
+
 /// Helper functionality for implementing CSR/CSC SPMM.
 ///
 /// The implementation essentially assumes that `a` is a CSR matrix. To use it with CSC matrices,
@@ -183,45 +210,200 @@ pub fn spmm_cs_dense<T>(
 ) where
     T: Scalar + ClosedAddAssign + ClosedMulAssign + Zero + One,
 {
-    match a {
-        Op::NoOp(a) => {
-            for j in 0..c.ncols() {
-                let mut c_col_j = c.column_mut(j);
-                for (c_ij, a_row_i) in c_col_j.iter_mut().zip(a.lane_iter()) {
-                    let mut dot_ij = T::zero();
-                    for (&k, a_ik) in a_row_i.minor_indices().iter().zip(a_row_i.values()) {
-                        let b_contrib = match b {
-                            Op::NoOp(ref b) => b.index((k, j)),
-                            Op::Transpose(ref b) => b.index((j, k)),
-                        };
-                        dot_ij += a_ik.clone() * b_contrib.clone();
+    match (a, b) {
+        (Op::NoOp(a), Op::NoOp(b)) => {
+            let nrows = a.pattern().major_dim();
+            let b_nrows = a.pattern().minor_dim();
+            let ncols = c.ncols();
+            assert_eq!(c.nrows(), nrows);
+            assert_eq!(ncols, b.ncols());
+            assert_eq!(b_nrows, b.nrows());
+
+            let (major_offsets, minor_indices, values) = a.cs_data();
+            let mut c_cols = c.column_iter_mut();
+            let mut j = 0;
+
+            // Block 4 columns at a time so each CSR row's indices and values are read once
+            // and reused across 4 dense columns of B and C.
+            while j + 4 <= ncols {
+                let b0 = &b.column(j).data.into_slice()[..b_nrows];
+                let b1 = &b.column(j + 1).data.into_slice()[..b_nrows];
+                let b2 = &b.column(j + 2).data.into_slice()[..b_nrows];
+                let b3 = &b.column(j + 3).data.into_slice()[..b_nrows];
+
+                let c0 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c1 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c2 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c3 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+
+                for ((((c0_i, c1_i), c2_i), c3_i), w) in c0
+                    .iter_mut()
+                    .zip(c1.iter_mut())
+                    .zip(c2.iter_mut())
+                    .zip(c3.iter_mut())
+                    .zip(major_offsets.windows(2))
+                {
+                    let row_cols = &minor_indices[w[0]..w[1]];
+                    let row_vals = &values[w[0]..w[1]];
+
+                    let mut dot0 = T::zero();
+                    let mut dot1 = T::zero();
+                    let mut dot2 = T::zero();
+                    let mut dot3 = T::zero();
+
+                    for (&k, a_ik) in row_cols.iter().zip(row_vals) {
+                        assert!(k < b_nrows);
+                        dot0 += a_ik.clone() * b0[k].clone();
+                        dot1 += a_ik.clone() * b1[k].clone();
+                        dot2 += a_ik.clone() * b2[k].clone();
+                        dot3 += a_ik.clone() * b3[k].clone();
+                    }
+
+                    *c0_i = beta.clone() * c0_i.clone() + alpha.clone() * dot0;
+                    *c1_i = beta.clone() * c1_i.clone() + alpha.clone() * dot1;
+                    *c2_i = beta.clone() * c2_i.clone() + alpha.clone() * dot2;
+                    *c3_i = beta.clone() * c3_i.clone() + alpha.clone() * dot3;
+                }
+                j += 4;
+            }
+
+            while j < ncols {
+                let b_col = &b.column(j).data.into_slice()[..b_nrows];
+                let c_col = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+
+                for (c_ij, w) in c_col.iter_mut().zip(major_offsets.windows(2)) {
+                    let row_cols = &minor_indices[w[0]..w[1]];
+                    let row_vals = &values[w[0]..w[1]];
+                    let dot_ij = cs_row_dot_slice(row_cols, row_vals, b_col);
+                    *c_ij = beta.clone() * c_ij.clone() + alpha.clone() * dot_ij;
+                }
+                j += 1;
+            }
+        }
+        (Op::NoOp(a), Op::Transpose(b)) => {
+            let nrows = a.pattern().major_dim();
+            let b_ncols = a.pattern().minor_dim();
+            let ncols = c.ncols();
+            assert_eq!(c.nrows(), nrows);
+            assert_eq!(ncols, b.nrows());
+            assert_eq!(b_ncols, b.ncols());
+
+            let (major_offsets, minor_indices, values) = a.cs_data();
+            let mut c_cols = c.column_iter_mut();
+            let mut j = 0;
+
+            // Since `b` is column-major (`RStride = U1`), `b_block.column(k)` is a contiguous
+            // 4-element slice for each `k`.
+            while j + 4 <= ncols {
+                let b_block = b.fixed_rows::<4>(j);
+                let c0 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c1 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c2 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                let c3 = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+
+                for ((((c0_i, c1_i), c2_i), c3_i), w) in c0
+                    .iter_mut()
+                    .zip(c1.iter_mut())
+                    .zip(c2.iter_mut())
+                    .zip(c3.iter_mut())
+                    .zip(major_offsets.windows(2))
+                {
+                    let row_cols = &minor_indices[w[0]..w[1]];
+                    let row_vals = &values[w[0]..w[1]];
+
+                    let mut dot0 = T::zero();
+                    let mut dot1 = T::zero();
+                    let mut dot2 = T::zero();
+                    let mut dot3 = T::zero();
+
+                    for (&k, a_ik) in row_cols.iter().zip(row_vals) {
+                        let b4 = b_block.column(k).data.into_slice();
+                        dot0 += a_ik.clone() * b4[0].clone();
+                        dot1 += a_ik.clone() * b4[1].clone();
+                        dot2 += a_ik.clone() * b4[2].clone();
+                        dot3 += a_ik.clone() * b4[3].clone();
+                    }
+
+                    *c0_i = beta.clone() * c0_i.clone() + alpha.clone() * dot0;
+                    *c1_i = beta.clone() * c1_i.clone() + alpha.clone() * dot1;
+                    *c2_i = beta.clone() * c2_i.clone() + alpha.clone() * dot2;
+                    *c3_i = beta.clone() * c3_i.clone() + alpha.clone() * dot3;
+                }
+                j += 4;
+            }
+
+            while j < ncols {
+                let c_col = &mut c_cols.next().unwrap().data.into_slice_mut()[..nrows];
+                for (c_ij, w) in c_col.iter_mut().zip(major_offsets.windows(2)) {
+                    let row_cols = &minor_indices[w[0]..w[1]];
+                    let row_vals = &values[w[0]..w[1]];
+
+                    let mut acc0 = T::zero();
+                    let mut acc1 = T::zero();
+                    let mut acc2 = T::zero();
+                    let mut acc3 = T::zero();
+                    let (col_chunks, col_rem) = row_cols.as_chunks::<4>();
+                    let (val_chunks, val_rem) = row_vals.as_chunks::<4>();
+                    for (cc, vc) in col_chunks.iter().zip(val_chunks) {
+                        acc0 += vc[0].clone() * b.column(cc[0]).data.into_slice()[j].clone();
+                        acc1 += vc[1].clone() * b.column(cc[1]).data.into_slice()[j].clone();
+                        acc2 += vc[2].clone() * b.column(cc[2]).data.into_slice()[j].clone();
+                        acc3 += vc[3].clone() * b.column(cc[3]).data.into_slice()[j].clone();
+                    }
+                    let mut dot_ij = (acc0 + acc1) + (acc2 + acc3);
+                    for (&k, a_ik) in col_rem.iter().zip(val_rem) {
+                        dot_ij += a_ik.clone() * b.column(k).data.into_slice()[j].clone();
                     }
                     *c_ij = beta.clone() * c_ij.clone() + alpha.clone() * dot_ij;
                 }
+                j += 1;
             }
         }
-        Op::Transpose(a) => {
-            // In this case, we have to pre-multiply C by beta
-            c *= beta;
+        (Op::Transpose(a), Op::NoOp(b)) => {
+            let c_nrows = a.pattern().minor_dim();
+            let a_major = a.pattern().major_dim();
+            assert_eq!(c.nrows(), c_nrows);
+            assert_eq!(c.ncols(), b.ncols());
+            assert_eq!(a_major, b.nrows());
 
-            for k in 0..a.pattern().major_dim() {
-                let a_row_k = a.get_lane(k).unwrap();
-                for (&i, a_ki) in a_row_k.minor_indices().iter().zip(a_row_k.values()) {
-                    let gamma_ki = alpha.clone() * a_ki.clone();
-                    let mut c_row_i = c.row_mut(i);
-                    match b {
-                        Op::NoOp(ref b) => {
-                            let b_row_k = b.row(k);
-                            for (c_ij, b_kj) in c_row_i.iter_mut().zip(b_row_k.iter()) {
-                                *c_ij += gamma_ki.clone() * b_kj.clone();
-                            }
-                        }
-                        Op::Transpose(ref b) => {
-                            let b_col_k = b.column(k);
-                            for (c_ij, b_jk) in c_row_i.iter_mut().zip(b_col_k.iter()) {
-                                *c_ij += gamma_ki.clone() * b_jk.clone();
-                            }
-                        }
+            let (major_offsets, minor_indices, values) = a.cs_data();
+            for j in 0..c.ncols() {
+                let b_col = &b.column(j).data.into_slice()[..a_major];
+                let c_col = &mut c.column_mut(j).data.into_slice_mut()[..c_nrows];
+                for c_ij in c_col.iter_mut() {
+                    *c_ij *= beta.clone();
+                }
+
+                for (b_kj, w) in b_col.iter().zip(major_offsets.windows(2)) {
+                    let gamma_kj = alpha.clone() * b_kj.clone();
+                    let lane_indices = &minor_indices[w[0]..w[1]];
+                    let lane_values = &values[w[0]..w[1]];
+                    for (&i, a_ki) in lane_indices.iter().zip(lane_values) {
+                        c_col[i] += a_ki.clone() * gamma_kj.clone();
+                    }
+                }
+            }
+        }
+        (Op::Transpose(a), Op::Transpose(b)) => {
+            let c_nrows = a.pattern().minor_dim();
+            let a_major = a.pattern().major_dim();
+            assert_eq!(c.nrows(), c_nrows);
+            assert_eq!(c.ncols(), b.nrows());
+            assert_eq!(a_major, b.ncols());
+
+            let (major_offsets, minor_indices, values) = a.cs_data();
+            for j in 0..c.ncols() {
+                let c_col = &mut c.column_mut(j).data.into_slice_mut()[..c_nrows];
+                for c_ij in c_col.iter_mut() {
+                    *c_ij *= beta.clone();
+                }
+
+                for (k, w) in major_offsets.windows(2).enumerate() {
+                    let gamma_kj = alpha.clone() * b.column(k).data.into_slice()[j].clone();
+                    let lane_indices = &minor_indices[w[0]..w[1]];
+                    let lane_values = &values[w[0]..w[1]];
+                    for (&i, a_ki) in lane_indices.iter().zip(lane_values) {
+                        c_col[i] += a_ki.clone() * gamma_kj.clone();
                     }
                 }
             }

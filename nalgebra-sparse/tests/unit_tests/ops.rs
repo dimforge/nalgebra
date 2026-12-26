@@ -1280,3 +1280,235 @@ proptest! {
     }
 
 }
+
+#[test]
+fn spmm_cs_dense_blocking_remainders_and_strided_views() {
+    // Rows have 0, 1, 2, 3, 4, 5, 7, 9 nonzeros to exercise every 4-way chunk & remainder path.
+    let row_counts = [0usize, 1, 2, 3, 4, 5, 7, 9];
+    let nrows = row_counts.len();
+    let ncols = 11usize;
+    let mut offsets = vec![0usize];
+    let mut col_indices = Vec::new();
+    let mut values_i32 = Vec::new();
+    for (r, &cnt) in row_counts.iter().enumerate() {
+        for t in 0..cnt {
+            let col = (t + (r % 2)) % ncols;
+            col_indices.push(col);
+            values_i32.push(((r as i32 + 1) * 3 - (t as i32 * 2) + 1) % 7 - 3);
+        }
+        let start = *offsets.last().unwrap();
+        col_indices[start..].sort_unstable();
+        offsets.push(col_indices.len());
+    }
+    let pattern =
+        SparsityPattern::try_from_offsets_and_indices(nrows, ncols, offsets, col_indices).unwrap();
+    let csr_i32 = CsrMatrix::try_from_pattern_and_values(pattern.clone(), values_i32).unwrap();
+    let csc_i32 = CscMatrix::from(&csr_i32);
+    let a_dense_i32 = DMatrix::from(&csr_i32);
+
+    // Test every nrhs around block boundaries: 0, 1, 2, 3, 4, 5, 7, 8, 9
+    for &nrhs in &[0usize, 1, 2, 3, 4, 5, 7, 8, 9] {
+        // Embed B and C inside larger matrices to exercise non-trivial column strides (submatrix views).
+        let b_outer = DMatrix::from_fn(ncols + 3, nrhs + 2, |r, c| {
+            ((r as i32 * 5 + c as i32 * 7 + 3) % 11) - 5
+        });
+        let bt_outer = DMatrix::from_fn(nrhs + 3, ncols + 2, |r, c| {
+            ((r as i32 * 3 - c as i32 * 4 + 2) % 11) - 5
+        });
+        let c_outer = DMatrix::from_fn(nrows + 4, nrhs + 2, |r, c| {
+            ((r as i32 * 2 + c as i32 * 9 - 1) % 9) - 4
+        });
+        let c_t_outer = DMatrix::from_fn(ncols + 4, nrhs + 2, |r, c| {
+            ((r as i32 * 6 - c as i32 * 3 + 1) % 9) - 4
+        });
+
+        for &(beta, alpha) in &[(0, 1), (1, 1), (-2, 3), (2, 0)] {
+            // 1. (NoOp(CSR), NoOp(B)) via strided views
+            {
+                let b_view = b_outer.view((1, 1), (ncols, nrhs));
+                let mut c_res = c_outer.clone();
+                let c_view = c_res.view_mut((2, 1), (nrows, nrhs));
+                spmm_csr_dense(beta, c_view, alpha, Op::NoOp(&csr_i32), Op::NoOp(b_view));
+
+                let mut c_ref = c_outer.view((2, 1), (nrows, nrhs)).into_owned();
+                dense_gemm(
+                    beta,
+                    &mut c_ref,
+                    alpha,
+                    Op::NoOp(&a_dense_i32),
+                    Op::NoOp(&b_view.into_owned()),
+                );
+                assert_eq!(c_res.view((2, 1), (nrows, nrhs)), c_ref);
+            }
+
+            // 2. (NoOp(CSR), Transpose(B_t)) via strided views
+            {
+                let bt_view = bt_outer.view((1, 1), (nrhs, ncols));
+                let mut c_res = c_outer.clone();
+                let c_view = c_res.view_mut((2, 1), (nrows, nrhs));
+                spmm_csr_dense(
+                    beta,
+                    c_view,
+                    alpha,
+                    Op::NoOp(&csr_i32),
+                    Op::Transpose(bt_view),
+                );
+
+                let mut c_ref = c_outer.view((2, 1), (nrows, nrhs)).into_owned();
+                dense_gemm(
+                    beta,
+                    &mut c_ref,
+                    alpha,
+                    Op::NoOp(&a_dense_i32),
+                    Op::Transpose(&bt_view.into_owned()),
+                );
+                assert_eq!(c_res.view((2, 1), (nrows, nrhs)), c_ref);
+            }
+
+            // 3. (NoOp(CSC), NoOp(B)) -> exercises Op::Transpose(a), Op::NoOp(b) in spmm_cs_dense
+            {
+                let b_view = b_outer.view((1, 1), (ncols, nrhs));
+                let mut c_res = c_outer.clone();
+                let c_view = c_res.view_mut((2, 1), (nrows, nrhs));
+                spmm_csc_dense(beta, c_view, alpha, Op::NoOp(&csc_i32), Op::NoOp(b_view));
+
+                let mut c_ref = c_outer.view((2, 1), (nrows, nrhs)).into_owned();
+                dense_gemm(
+                    beta,
+                    &mut c_ref,
+                    alpha,
+                    Op::NoOp(&a_dense_i32),
+                    Op::NoOp(&b_view.into_owned()),
+                );
+                assert_eq!(c_res.view((2, 1), (nrows, nrhs)), c_ref);
+            }
+
+            // 4. (NoOp(CSC), Transpose(B_t)) -> exercises Op::Transpose(a), Op::Transpose(b)
+            {
+                let bt_view = bt_outer.view((1, 1), (nrhs, ncols));
+                let mut c_res = c_outer.clone();
+                let c_view = c_res.view_mut((2, 1), (nrows, nrhs));
+                spmm_csc_dense(
+                    beta,
+                    c_view,
+                    alpha,
+                    Op::NoOp(&csc_i32),
+                    Op::Transpose(bt_view),
+                );
+
+                let mut c_ref = c_outer.view((2, 1), (nrows, nrhs)).into_owned();
+                dense_gemm(
+                    beta,
+                    &mut c_ref,
+                    alpha,
+                    Op::NoOp(&a_dense_i32),
+                    Op::Transpose(&bt_view.into_owned()),
+                );
+                assert_eq!(c_res.view((2, 1), (nrows, nrhs)), c_ref);
+            }
+
+            // 5. (Transpose(CSR), NoOp(B2)) and (Transpose(CSR), Transpose(B2_t))
+            {
+                let b2 = DMatrix::from_fn(nrows, nrhs, |r, c| (r as i32 - c as i32 + 2) % 7);
+                let mut c_res = c_t_outer.clone();
+                spmm_csr_dense(
+                    beta,
+                    c_res.view_mut((1, 1), (ncols, nrhs)),
+                    alpha,
+                    Op::Transpose(&csr_i32),
+                    Op::NoOp(&b2),
+                );
+                let mut c_ref = c_t_outer.view((1, 1), (ncols, nrhs)).into_owned();
+                dense_gemm(
+                    beta,
+                    &mut c_ref,
+                    alpha,
+                    Op::Transpose(&a_dense_i32),
+                    Op::NoOp(&b2),
+                );
+                assert_eq!(c_res.view((1, 1), (ncols, nrhs)), c_ref);
+
+                let b2_t = b2.transpose();
+                let mut c_res_t = c_t_outer.clone();
+                spmm_csr_dense(
+                    beta,
+                    c_res_t.view_mut((1, 1), (ncols, nrhs)),
+                    alpha,
+                    Op::Transpose(&csr_i32),
+                    Op::Transpose(&b2_t),
+                );
+                assert_eq!(c_res_t.view((1, 1), (ncols, nrhs)), c_ref);
+            }
+        }
+    }
+}
+
+#[test]
+fn spmm_cs_dense_f64_f32_and_ieee754_beta_zero_nan() {
+    let offsets = vec![0, 5, 5, 9];
+    let col_indices = vec![0, 1, 2, 3, 4, 0, 2, 3, 5];
+    let vals_f64 = vec![1.25, -0.5, 2.0, 0.75, -1.5, 3.0, -2.25, 0.5, 1.0];
+    let pattern =
+        SparsityPattern::try_from_offsets_and_indices(3, 6, offsets, col_indices).unwrap();
+    let csr64 = CsrMatrix::try_from_pattern_and_values(pattern.clone(), vals_f64.clone()).unwrap();
+    let csc64 = CscMatrix::from(&csr64);
+    let a_dense64 = DMatrix::from(&csr64);
+
+    let b64 = DMatrix::from_fn(6, 5, |r, c| (r as f64 + 1.0) * 0.25 - (c as f64) * 0.5);
+    let b64_t = b64.transpose();
+    let c0_64 = DMatrix::from_fn(3, 5, |r, c| (r as f64 - c as f64) * 0.5);
+
+    let mut c_ref = c0_64.clone();
+    c_ref.gemm(1.5, &a_dense64, &b64, -0.5);
+
+    let mut c_csr_nn = c0_64.clone();
+    spmm_csr_dense(-0.5, &mut c_csr_nn, 1.5, Op::NoOp(&csr64), Op::NoOp(&b64));
+    assert!((&c_csr_nn - &c_ref).abs().max() <= 1e-13);
+
+    let mut c_csr_nt = c0_64.clone();
+    spmm_csr_dense(
+        -0.5,
+        &mut c_csr_nt,
+        1.5,
+        Op::NoOp(&csr64),
+        Op::Transpose(&b64_t),
+    );
+    assert!((&c_csr_nt - &c_ref).abs().max() <= 1e-13);
+
+    let mut c_csc_nn = c0_64.clone();
+    spmm_csc_dense(-0.5, &mut c_csc_nn, 1.5, Op::NoOp(&csc64), Op::NoOp(&b64));
+    assert!((&c_csc_nn - &c_ref).abs().max() <= 1e-13);
+
+    let mut c_csc_nt = c0_64.clone();
+    spmm_csc_dense(
+        -0.5,
+        &mut c_csc_nt,
+        1.5,
+        Op::NoOp(&csc64),
+        Op::Transpose(&b64_t),
+    );
+    assert!((&c_csc_nt - &c_ref).abs().max() <= 1e-13);
+
+    // f32 smoke check
+    let vals_f32: Vec<f32> = vals_f64.iter().map(|&v| v as f32).collect();
+    let csr32 = CsrMatrix::try_from_pattern_and_values(pattern, vals_f32).unwrap();
+    let b32 = b64.map(|v| v as f32);
+    let mut c32 = c0_64.map(|v| v as f32);
+    spmm_csr_dense(
+        -0.5_f32,
+        &mut c32,
+        1.5_f32,
+        Op::NoOp(&csr32),
+        Op::NoOp(&b32),
+    );
+    assert!((&c32 - c_ref.map(|v| v as f32)).abs().max() <= 1e-5);
+
+    // IEEE-754: beta = 0.0 must preserve 0.0 * NaN = NaN in C for both CSR and CSC paths
+    let mut c_nan_csr = DMatrix::from_element(3, 5, f64::NAN);
+    spmm_csr_dense(0.0, &mut c_nan_csr, 1.0, Op::NoOp(&csr64), Op::NoOp(&b64));
+    assert!(c_nan_csr.iter().all(|v| v.is_nan()));
+
+    let mut c_nan_csc = DMatrix::from_element(3, 5, f64::NAN);
+    spmm_csc_dense(0.0, &mut c_nan_csc, 1.0, Op::NoOp(&csc64), Op::NoOp(&b64));
+    assert!(c_nan_csc.iter().all(|v| v.is_nan()));
+}
