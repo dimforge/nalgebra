@@ -415,7 +415,7 @@ where
         )
     }
 
-    /// Creates a new rotation from Euler angles.
+    /// Creates a new rotation from Euler angles in radians.
     ///
     /// The angles are interpreted as extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.
@@ -948,7 +948,7 @@ impl<T: SimdRealField> Rotation3<T> {
         self.rotation_to(other).angle()
     }
 
-    /// Creates Euler angles from a rotation.
+    /// Returns the Euler angles of this rotation in radians.
     ///
     /// The returned angles are extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.
@@ -974,7 +974,7 @@ impl<T: SimdRealField> Rotation3<T> {
         self.euler_angles()
     }
 
-    /// Euler angles corresponding to this rotation from a rotation.
+    /// Returns the Euler angles of this rotation in radians.
     ///
     /// The returned angles are extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.
@@ -1033,7 +1033,7 @@ impl<T: SimdRealField> Rotation3<T> {
         }
     }
 
-    /// Represent this rotation as Euler angles.
+    /// Represents this rotation as Euler angles in radians.
     ///
     /// Returns the angles produced in the order provided by seq parameter, along with the
     /// observability flag. The Euler axes passed to seq must form an orthonormal basis. If the

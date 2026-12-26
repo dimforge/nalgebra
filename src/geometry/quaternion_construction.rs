@@ -280,7 +280,7 @@ where
         Self::new_normalize(q)
     }
 
-    /// Creates a new unit quaternion from Euler angles.
+    /// Creates a new unit quaternion from Euler angles in radians.
     ///
     /// The angles are interpreted as extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.

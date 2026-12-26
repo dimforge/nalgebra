@@ -1464,7 +1464,7 @@ where
         ))
     }
 
-    /// Converts this unit quaternion into its equivalent Euler angles.
+    /// Returns the Euler angles of this unit quaternion in radians.
     ///
     /// The returned angles are extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.
@@ -1491,7 +1491,7 @@ where
         self.euler_angles()
     }
 
-    /// Retrieves the euler angles corresponding to this unit quaternion.
+    /// Returns the Euler angles of this unit quaternion in radians.
     ///
     /// The returned angles are extrinsic rotations around the X, Y and Z axis.
     /// These angles are also often called roll, pitch and yaw.
