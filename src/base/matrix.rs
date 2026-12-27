@@ -1036,6 +1036,15 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
 
     /// Replaces each component of `self` by the result of a closure `f` applied on its components
     /// joined with the components from `b` and `c`.
+    ///
+    /// All three matrices must have the same shape.
+    /// ```compile_fail
+    /// # use nalgebra::{Matrix2, Matrix2x3};
+    /// let mut a = Matrix2::<i32>::zeros();
+    /// let b = Matrix2::<i32>::identity();
+    /// let c = Matrix2x3::<i32>::zeros();
+    /// a.zip_zip_apply(&b, &c, |x, y, z| *x = y + z);
+    /// ```
     #[inline]
     pub fn zip_zip_apply<T2, R2, C2, S2, N3, R3, C3, S3>(
         &mut self,
@@ -1053,7 +1062,7 @@ impl<T, R: Dim, C: Dim, S: RawStorage<T, R, C>> Matrix<T, R, C, S> {
         C3: Dim,
         S3: RawStorage<N3, R3, C3>,
         ShapeConstraint: SameNumberOfRows<R, R2> + SameNumberOfColumns<C, C2>,
-        ShapeConstraint: SameNumberOfRows<R, R2> + SameNumberOfColumns<C, C2>,
+        ShapeConstraint: SameNumberOfRows<R, R3> + SameNumberOfColumns<C, C3>,
     {
         let (nrows, ncols) = self.shape();
 
