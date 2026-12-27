@@ -116,37 +116,41 @@ mod blas_proptest {
 
             prop_assert!(relative_eq!(res, expected, epsilon = 1.0e-7))
         }
-    }
-}
 
-#[test]
-fn axpy_strided_views() {
-    use na::DVector;
-    // every other element of a 5-vector: 3 elements, row stride 2
-    let x_data = DVector::from_vec(vec![1.0, -1.0, 2.0, -1.0, 3.0]);
-    let x = x_data.rows_with_step(0, 3, 1);
-    assert_eq!(x.strides().0, 2);
+        // Regression test for #1616: axpy/axcpy on strided views must iterate over the
+        // number of elements, not the length of the underlying slice.
+        #[test]
+        fn axpy_strided_views(
+            n in 0usize..=8,
+            (x_start, x_step) in (0usize..=3, 0usize..=3),
+            (y_start, y_step) in (0usize..=3, 0usize..=3),
+            a in PROPTEST_F64,
+            b in PROPTEST_F64,
+            zero_b in proptest::bool::ANY,
+            c in PROPTEST_F64,
+            x_vals in proptest::collection::vec(PROPTEST_F64, 64),
+            y_vals in proptest::collection::vec(PROPTEST_F64, 64),
+        ) {
+            let span = |start: usize, step: usize| start + n * (step + 1) + 1;
+            let x_data = DVector::from_vec(x_vals[..span(x_start, x_step)].to_vec());
+            let y_data = DVector::from_vec(y_vals[..span(y_start, y_step)].to_vec());
+            let b = if zero_b { 0.0 } else { b };
 
-    for b in [0.0, 1.0] {
-        let mut y_data = DVector::from_vec(vec![10.0, 7.0, 20.0, 7.0, 30.0, 7.0, 7.0]);
-        {
-            let mut y = y_data.rows_with_step_mut(0, 3, 1);
-            y.axpy(2.0, &x, b);
+            let x = x_data.rows_with_step(x_start, n, x_step);
+            let mut expected = y_data.clone();
+            for i in 0..n {
+                let yi = y_start + i * (y_step + 1);
+                let xi = x_start + i * (x_step + 1);
+                expected[yi] = a * x_data[xi] * c + b * y_data[yi];
+            }
+
+            let mut y_data = y_data;
+            {
+                let mut y = y_data.rows_with_step_mut(y_start, n, y_step);
+                y.axcpy(a, &x, c, b);
+            }
+            // also checks that the elements skipped by the strides are left untouched
+            prop_assert!(y_data == expected);
         }
-        let expected = DVector::from_vec(vec![
-            2.0 + 10.0 * b,
-            7.0,
-            4.0 + 20.0 * b,
-            7.0,
-            6.0 + 30.0 * b,
-            7.0,
-            7.0,
-        ]);
-        assert_eq!(y_data, expected);
     }
-
-    // strided x into a contiguous y
-    let mut y = DVector::from_vec(vec![1.0, 1.0, 1.0]);
-    y.axpy(1.0, &x, 1.0);
-    assert_eq!(y, DVector::from_vec(vec![2.0, 3.0, 4.0]));
 }
