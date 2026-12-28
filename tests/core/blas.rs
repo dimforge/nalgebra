@@ -134,23 +134,33 @@ mod blas_proptest {
             let span = |start: usize, step: usize| start + n * (step + 1) + 1;
             let x_data = DVector::from_vec(x_vals[..span(x_start, x_step)].to_vec());
             let y_data = DVector::from_vec(y_vals[..span(y_start, y_step)].to_vec());
+            // b == 0 takes its own branch in axcpy_uninit (array_axc), which a random f64
+            // would practically never hit, so force it half of the time.
             let b = if zero_b { 0.0 } else { b };
 
             let x = x_data.rows_with_step(x_start, n, x_step);
             let mut expected = y_data.clone();
+            let mut expected_axpy = y_data.clone();
             for i in 0..n {
                 let yi = y_start + i * (y_step + 1);
                 let xi = x_start + i * (x_step + 1);
                 expected[yi] = a * x_data[xi] * c + b * y_data[yi];
+                expected_axpy[yi] = a * x_data[xi] + b * y_data[yi];
             }
 
-            let mut y_data = y_data;
+            let mut y_axcpy = y_data.clone();
             {
-                let mut y = y_data.rows_with_step_mut(y_start, n, y_step);
+                let mut y = y_axcpy.rows_with_step_mut(y_start, n, y_step);
                 y.axcpy(a, &x, c, b);
             }
+            let mut y_axpy = y_data;
+            {
+                let mut y = y_axpy.rows_with_step_mut(y_start, n, y_step);
+                y.axpy(a, &x, b);
+            }
             // also checks that the elements skipped by the strides are left untouched
-            prop_assert!(y_data == expected);
+            prop_assert!(y_axcpy == expected);
+            prop_assert!(y_axpy == expected_axpy);
         }
     }
 }
