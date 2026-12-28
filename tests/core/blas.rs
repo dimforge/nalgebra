@@ -21,6 +21,27 @@ fn gemm_noncommutative() {
     assert_eq!(res, Matrix2::zero());
 }
 
+#[test]
+fn gemm_ad_with_strided_rows_and_output() {
+    use na::{Complex, Matrix3x2};
+
+    let i = Complex::new(0.0, 1.0);
+    let one = Complex::one();
+    let pad = Complex::new(9.0, 9.0);
+    let a = Matrix3x2::new(one, i, pad, pad, i, one);
+    let b = Matrix2::new(one, i, i, one);
+    let mut out = Matrix3x2::repeat(pad);
+
+    // The selected rows give A^H B = 2I. Overwrite just those rows of out.
+    out.rows_with_step_mut(0, 2, 1)
+        .gemm_ad(one, &a.rows_with_step(0, 2, 1), &b, Complex::zero());
+    let two = one + one;
+    assert_eq!(
+        out,
+        Matrix3x2::new(two, Complex::zero(), pad, pad, Complex::zero(), two)
+    );
+}
+
 #[cfg(feature = "proptest-support")]
 mod blas_proptest {
     use crate::proptest::{PROPTEST_F64, PROPTEST_MATRIX_DIM};
