@@ -330,7 +330,12 @@ where
 
         let mut res = T::one();
         for i in 0..dim {
-            res *= unsafe { self.diag.vget_unchecked(i).clone() };
+            let diag = unsafe { self.diag.vget_unchecked(i).clone() };
+            // `diag` is the diagonal element of `R` multiplied by a sign. The determinant of the
+            // i-th reflection in `Q` is -1, and `Q` also applies the sign to the `dim - i` rows
+            // this reflection acts on.
+            let sign = diag.clone().signum().powi((dim - i - 1) as i32);
+            res *= -diag * sign;
         }
 
         res * self.p.determinant()
