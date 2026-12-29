@@ -383,6 +383,22 @@ fn svd_fail() {
 }
 
 #[test]
+fn svd3_max_niter() {
+    let m = nalgebra::matrix![
+        4.0, 1.0, 2.0;
+        1.0, 3.0, 0.5;
+        2.0, 0.5, 5.0
+    ];
+
+    // The special case for 3x3 matrices must report that it didn't converge.
+    assert!(m.try_svd(true, true, 1.0e-12, 1).is_none());
+    assert!(m.try_svd_unordered(true, true, 1.0e-12, 1).is_none());
+
+    let svd = m.try_svd(true, true, 1.0e-12, 100).unwrap();
+    assert_relative_eq!(m, svd.recompose().unwrap(), epsilon = 1.0e-9);
+}
+
+#[test]
 #[rustfmt::skip]
 fn svd3_fail() {
     // NOTE: this matrix fails the special case done for 3x3 SVDs.
