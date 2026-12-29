@@ -6,6 +6,7 @@ mod convolution;
 mod eigen;
 mod exp;
 mod full_piv_lu;
+mod givens;
 mod hessenberg;
 mod inverse;
 mod lblt;

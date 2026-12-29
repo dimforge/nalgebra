@@ -1,5 +1,6 @@
 //! Construction of givens rotations.
 
+use approx::AbsDiffEq;
 use num::{One, Zero};
 use simba::scalar::ComplexField;
 
@@ -7,6 +8,21 @@ use crate::base::constraint::{DimEq, ShapeConstraint};
 use crate::base::dimension::{Dim, U2};
 use crate::base::storage::{Storage, StorageMut};
 use crate::base::{Matrix, Vector};
+
+/// The norm of `(a, b)`.
+///
+/// The squares can underflow (or overflow) even though the norm itself is representable. This falls
+/// back to the slower `hypot` if this could make the result inaccurate.
+fn norm<T: ComplexField>(a: &T::RealField, b: &T) -> T::RealField {
+    let sq_norm = a.clone() * a.clone() + b.clone().modulus_squared();
+    let eps = T::RealField::default_epsilon();
+
+    if sq_norm.is_finite() && sq_norm > eps.clone() * eps.clone() * eps {
+        sq_norm.sqrt()
+    } else {
+        a.clone().hypot(b.clone().modulus())
+    }
+}
 
 /// A Givens rotation.
 #[derive(Debug, Clone, Copy)]
@@ -42,12 +58,14 @@ impl<T: ComplexField> GivensRotation<T> {
     /// Initializes a Givens rotation form its non-normalized cosine an sine components.
     pub fn try_new(c: T, s: T, eps: T::RealField) -> Option<(Self, T)> {
         let (mod0, sign0) = c.to_exp();
-        let denom = (mod0.clone() * mod0.clone() + s.clone().modulus_squared()).sqrt();
+        let denom = norm(&mod0, &s);
 
         if denom > eps {
-            let norm = sign0.scale(denom.clone());
-            let c = mod0 / denom;
-            let s = s / norm.clone();
+            // NOTE: `sign0` has a unit modulus. Don't divide by the complex `norm` because that
+            // computes its square.
+            let c = mod0 / denom.clone();
+            let s = s.unscale(denom.clone()) * sign0.clone().conjugate();
+            let norm = sign0.scale(denom);
             Some((Self { c, s }, norm))
         } else {
             None
@@ -61,9 +79,9 @@ impl<T: ComplexField> GivensRotation<T> {
     pub fn cancel_y<S: Storage<T, U2>>(v: &Vector<T, U2, S>) -> Option<(Self, T)> {
         if !v[1].is_zero() {
             let (mod0, sign0) = v[0].clone().to_exp();
-            let denom = (mod0.clone() * mod0.clone() + v[1].clone().modulus_squared()).sqrt();
+            let denom = norm(&mod0, &v[1]);
             let c = mod0 / denom.clone();
-            let s = -v[1].clone() / sign0.clone().scale(denom.clone());
+            let s = -v[1].clone().unscale(denom.clone()) * sign0.clone().conjugate();
             let r = sign0.scale(denom);
             Some((Self { c, s }, r))
         } else {
@@ -78,7 +96,7 @@ impl<T: ComplexField> GivensRotation<T> {
     pub fn cancel_x<S: Storage<T, U2>>(v: &Vector<T, U2, S>) -> Option<(Self, T)> {
         if !v[0].is_zero() {
             let (mod1, sign1) = v[1].clone().to_exp();
-            let denom = (mod1.clone() * mod1.clone() + v[0].clone().modulus_squared()).sqrt();
+            let denom = norm(&mod1, &v[0]);
             let c = mod1 / denom.clone();
             let s = (v[0].clone().conjugate() * sign1.clone()).unscale(denom.clone());
             let r = sign1.scale(denom);
