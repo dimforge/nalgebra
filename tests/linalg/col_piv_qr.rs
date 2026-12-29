@@ -1,6 +1,6 @@
 #[cfg_attr(rustfmt, rustfmt_skip)]
 
-use na::Matrix4;
+use na::{Complex, DMatrix, Matrix1, Matrix2, Matrix3, Matrix4};
 
 #[test]
 fn col_piv_qr() {
@@ -20,6 +20,41 @@ fn col_piv_qr() {
     p.inv_permute_columns(&mut qr);
 
     assert!(relative_eq!(m, qr, epsilon = 1.0e-7));
+}
+
+#[test]
+fn col_piv_qr_determinant_sign() {
+    for dim in 1..6 {
+        let id = DMatrix::<f64>::identity(dim, dim);
+        assert_relative_eq!(id.col_piv_qr().determinant(), 1.0, epsilon = 1.0e-12);
+        let neg = -DMatrix::<f64>::identity(dim, dim);
+        let expected = if dim % 2 == 0 { 1.0 } else { -1.0 };
+        assert_relative_eq!(neg.col_piv_qr().determinant(), expected, epsilon = 1.0e-12);
+    }
+
+    let m = Matrix1::new(5.0);
+    assert_relative_eq!(m.col_piv_qr().determinant(), 5.0, epsilon = 1.0e-12);
+
+    // This one needs a column swap.
+    let m = Matrix2::new(1.0, 2.0, 3.0, 4.0);
+    assert_relative_eq!(m.col_piv_qr().determinant(), -2.0, epsilon = 1.0e-12);
+
+    let m = Matrix3::new(2.0, -1.0, 0.0, 1.0, 3.0, 5.0, -4.0, 1.0, 1.0);
+    assert_relative_eq!(m.col_piv_qr().determinant(), 17.0, epsilon = 1.0e-12);
+}
+
+#[test]
+fn col_piv_qr_determinant_complex() {
+    // (1 + 2i) * (1 - i) - (3 + i) * 2i = 5 - 5i
+    let m = Matrix2::new(
+        Complex::new(1.0, 2.0),
+        Complex::new(3.0, 1.0),
+        Complex::new(0.0, 2.0),
+        Complex::new(1.0, -1.0),
+    );
+    let det = m.col_piv_qr().determinant();
+    assert_relative_eq!(det.re, 5.0, epsilon = 1.0e-12);
+    assert_relative_eq!(det.im, -5.0, epsilon = 1.0e-12);
 }
 
 #[cfg(feature = "proptest-support")]
