@@ -1,5 +1,25 @@
 use na::{Complex, DMatrix, Matrix3};
 
+// The off-diagonal elements left by the tridiagonalization of this low-rank matrix are so small
+// that their squares underflow.
+#[test]
+fn symmetric_eigen_regression_issue_1025() {
+    let mut m = DMatrix::<f32>::zeros(33, 33);
+    for block in [[1, 7, 21, 27, 28], [3, 17, 18, 21, 24]] {
+        for i in block {
+            for j in block {
+                m[(i, j)] += 1.0;
+            }
+        }
+    }
+    m[(20, 20)] += 2.0;
+    m[(28, 28)] += 1.0;
+
+    let eig = m.clone().symmetric_eigen();
+    assert_relative_eq!(eig.recompose(), m, epsilon = 1.0e-5);
+    assert!(eig.eigenvectors.is_orthogonal(1.0e-5));
+}
+
 #[cfg(feature = "proptest-support")]
 mod proptest_tests {
     macro_rules! gen_tests(
