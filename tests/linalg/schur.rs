@@ -1,4 +1,4 @@
-use na::{DMatrix, Matrix3, Matrix4, Schur};
+use na::{DMatrix, Matrix2, Matrix3, Matrix4, Schur};
 
 #[test]
 #[rustfmt::skip]
@@ -11,6 +11,29 @@ fn schur_simpl_mat3() {
     let (vecs, vals) = schur.unpack();
 
     assert!(relative_eq!(vecs * vals * vecs.transpose(), m, epsilon = 1.0e-7));
+}
+
+// The square of `-1.0e-170` underflows, so no reflection is applied to the first column.
+#[test]
+fn schur_negative_subdiagonal_with_underflowing_square() {
+    let m = Matrix3::new(1.0, 2.0, 3.0, -1.0e-170, 4.0, 5.0, 0.0, 6.0, 7.0);
+
+    let (q, h) = m.hessenberg().unpack();
+    assert_relative_eq!(q * h * q.transpose(), m, epsilon = 1.0e-12);
+
+    let (q, t) = m.schur().unpack();
+    assert_relative_eq!(q * t * q.transpose(), m, epsilon = 1.0e-12);
+}
+
+#[test]
+fn qr_negative_column_with_underflowing_square() {
+    let m = Matrix2::new(-1.0e-170, 1.0, 0.0, 2.0);
+
+    let (q, r) = m.qr().unpack();
+    assert_relative_eq!(q * r, m, epsilon = 1.0e-12);
+
+    let (u, d, v_t) = m.bidiagonalize().unpack();
+    assert_relative_eq!(u * d * v_t, m, epsilon = 1.0e-12);
 }
 
 #[cfg(feature = "proptest-support")]

@@ -47,8 +47,10 @@ pub fn reflection_axis_mut<T: ComplexField, D: Dim, S: StorageMut<T, D>>(
 
         (-signed_norm, true)
     } else {
-        // TODO: not sure why we don't have a - sign here.
-        (signed_norm, false)
+        // The norm is zero, or its square underflowed. Don't return `signed_norm`: it can be
+        // -0.0, and its sign would be applied when `Q` is assembled even though no reflection
+        // was applied to the decomposed matrix.
+        (T::zero(), false)
     }
 }
 
