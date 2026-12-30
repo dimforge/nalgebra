@@ -804,6 +804,18 @@ fn set_row_column() {
 }
 
 #[test]
+fn angle_with_zero_vector_in_some_lanes() {
+    use simba::simd::AutoF64x2;
+
+    let a = Vector3::from([[0.0, 1.0], [0.0; 2], [0.0; 2]].map(AutoF64x2::from));
+    let b = Vector3::from([[1.0, 0.0], [0.0, 1.0], [0.0; 2]].map(AutoF64x2::from));
+    let expected = AutoF64x2::from([0.0, std::f64::consts::FRAC_PI_2]);
+
+    assert_eq!(a.angle(&b), expected);
+    assert_eq!(b.angle(&a), expected);
+}
+
+#[test]
 fn partial_clamp() {
     // NOTE: from #401.
     let n = Vector2::new(1.5, 0.0);

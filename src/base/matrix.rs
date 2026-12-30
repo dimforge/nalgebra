@@ -22,7 +22,7 @@ use rkyv::bytecheck;
 use rkyv::{Archive, Archived, with::With};
 
 use simba::scalar::{ClosedAddAssign, ClosedMulAssign, ClosedSubAssign, Field, SupersetOf};
-use simba::simd::SimdPartialOrd;
+use simba::simd::{SimdPartialOrd, SimdValue};
 
 use crate::base::allocator::{Allocator, SameShapeAllocator, SameShapeC, SameShapeR};
 use crate::base::constraint::{DimEq, SameNumberOfColumns, SameNumberOfRows, ShapeConstraint};
@@ -2166,13 +2166,14 @@ impl<T: SimdComplexField, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S
         let n1 = self.norm();
         let n2 = other.norm();
 
-        if n1.is_zero() || n2.is_zero() {
-            T::SimdRealField::zero()
-        } else {
-            let cang = prod.simd_real() / (n1 * n2);
-            cang.simd_clamp(-T::SimdRealField::one(), T::SimdRealField::one())
-                .simd_acos()
-        }
+        // The angle with a zero vector is zero. This is decided for each lane, because `is_zero`
+        // is only true if all the lanes are zero.
+        let zero = T::SimdRealField::zero();
+        let one = T::SimdRealField::one();
+        let has_zero = n1.clone().simd_eq(zero.clone()) | n2.clone().simd_eq(zero.clone());
+        let cang = prod.simd_real() / one.clone().select(has_zero, n1 * n2);
+        let angle = cang.simd_clamp(-one.clone(), one).simd_acos();
+        zero.select(has_zero, angle)
     }
 }
 
