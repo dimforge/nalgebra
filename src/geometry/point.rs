@@ -220,6 +220,30 @@ where
         unsafe { res.assume_init() }
     }
 
+    /// Converts this point into a vector with the same coordinates and dimension.
+    ///
+    /// Unlike [`to_homogeneous`](Self::to_homogeneous), this does not append a `1` at the end;
+    /// the returned vector has the same dimension as the point.
+    ///
+    /// # Example
+    /// ```
+    /// # use nalgebra::{Point2, Point3, Vector2, Vector3};
+    /// let p = Point2::new(10.0, 20.0);
+    /// assert_eq!(p.to_vector(), Vector2::new(10.0, 20.0));
+    ///
+    /// // This works in any dimension.
+    /// let p = Point3::new(10.0, 20.0, 30.0);
+    /// assert_eq!(p.to_vector(), Vector3::new(10.0, 20.0, 30.0));
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn to_vector(&self) -> OVector<T, D>
+    where
+        DefaultAllocator: Allocator<D>,
+    {
+        self.coords.clone()
+    }
+
     /// Linear interpolation between two points.
     ///
     /// Returns `self * (1.0 - t) + rhs.coords * t`, i.e., the linear blend of the points
