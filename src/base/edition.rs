@@ -1,3 +1,5 @@
+#[cfg(all(feature = "alloc", not(feature = "std")))]
+use alloc::vec::Vec;
 use num::{One, Zero};
 use std::cmp;
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -54,13 +56,15 @@ impl<T: Scalar, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S> {
         I::IntoIter: ExactSizeIterator + Clone,
         DefaultAllocator: Allocator<Dyn, C>,
     {
-        let irows = irows.into_iter();
+        // Collect first: `ExactSizeIterator::len` is a safe method and may be wrong,
+        // so it must not size a buffer that is filled without bounds checks.
+        let irows: Vec<usize> = irows.into_iter().copied().collect();
         let ncols = self.shape_generic().1;
         let mut res = Matrix::uninit(Dyn(irows.len()), ncols);
 
         // First, check that all the indices from irows are valid.
         // This will allow us to use unchecked access in the inner loop.
-        for i in irows.clone() {
+        for i in &irows {
             assert!(*i < self.nrows(), "Row index out of bounds.")
         }
 
@@ -69,7 +73,7 @@ impl<T: Scalar, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S> {
             let mut res = res.column_mut(j);
             let src = self.column(j);
 
-            for (destination, source) in irows.clone().enumerate() {
+            for (destination, source) in irows.iter().enumerate() {
                 // Safety: all indices are in range.
                 unsafe {
                     *res.vget_unchecked_mut(destination) =
@@ -91,11 +95,12 @@ impl<T: Scalar, R: Dim, C: Dim, S: Storage<T, R, C>> Matrix<T, R, C, S> {
         I::IntoIter: ExactSizeIterator,
         DefaultAllocator: Allocator<R, Dyn>,
     {
-        let icols = icols.into_iter();
+        // Collect first: a wrong `len` would leave columns of `res` uninitialized.
+        let icols: Vec<usize> = icols.into_iter().copied().collect();
         let nrows = self.shape_generic().0;
         let mut res = Matrix::uninit(nrows, Dyn(icols.len()));
 
-        for (destination, source) in icols.enumerate() {
+        for (destination, source) in icols.iter().enumerate() {
             // NOTE: this is basically a copy_frow but wrapping the values insnide of MaybeUninit.
             res.column_mut(destination)
                 .zip_apply(&self.column(*source), |out, e| *out = MaybeUninit::new(e));
