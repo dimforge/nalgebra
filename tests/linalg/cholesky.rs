@@ -216,3 +216,106 @@ fn cholesky_non_pd_complex_returns_none() {
     );
     assert!(na::Cholesky::new(m2).is_none());
 }
+
+fn deterministic_spd_f64(n: usize) -> na::DMatrix<f64> {
+    let mut a = na::DMatrix::zeros(n, n);
+    for j in 0..n {
+        for i in j..n {
+            let v = if i == j {
+                (n as f64) * 1.5 + 2.0 + ((i % 7) as f64) * 0.25
+            } else {
+                let s = ((i.wrapping_mul(17) ^ j.wrapping_mul(31)) % 19) as f64 - 9.0;
+                s * 0.04
+            };
+            a[(i, j)] = v;
+            a[(j, i)] = v;
+        }
+    }
+    a
+}
+
+#[test]
+fn cholesky_blocked_sizes_upper_nan_and_unchecked() {
+    for &n in &[24usize, 31, 32, 33, 49, 64, 97, 137] {
+        let a_ref = deterministic_spd_f64(n);
+        let mut a_poison = a_ref.clone();
+        for j in 0..n {
+            for i in 0..j {
+                a_poison[(i, j)] = f64::NAN;
+            }
+        }
+
+        let chol = na::Cholesky::new(a_poison.clone()).expect("SPD matrix must factor");
+        // Strict upper triangle must remain untouched.
+        let l_dirty = chol.l_dirty();
+        for j in 0..n {
+            for i in 0..j {
+                assert!(
+                    l_dirty[(i, j)].is_nan(),
+                    "upper triangle overwritten at ({i}, {j}) for n={n}"
+                );
+            }
+        }
+        let l = chol.l();
+        let diff = (&l * l.transpose() - &a_ref).abs().max();
+        assert!(diff < 1.0e-10, "f64 reconstruction diff {diff} for n={n}");
+
+        let b = na::DMatrix::from_fn(n, 19, |i, j| ((i + 3 * j) % 11) as f64 * 0.1 - 0.5);
+        let x = chol.solve(&b);
+        let res = (&a_ref * &x - &b).abs().max();
+        assert!(res < 1.0e-11, "f64 solve residual {res} for n={n}");
+
+        // Checked f32 path.
+        let a32_ref = a_ref.map(|v| v as f32);
+        let mut a32_poison = a32_ref.clone();
+        for j in 0..n {
+            for i in 0..j {
+                a32_poison[(i, j)] = f32::NAN;
+            }
+        }
+        let chol32 = na::Cholesky::new(a32_poison).expect("f32 SPD matrix must factor");
+        let l32 = chol32.l();
+        let diff32 = (&l32 * l32.transpose() - &a32_ref).abs().max();
+        assert!(
+            diff32 < 1.0e-3,
+            "f32 reconstruction diff {diff32} for n={n}"
+        );
+
+        // Unchecked f64 and f32 paths.
+        let chol_u = na::Cholesky::new_unchecked(a_poison);
+        let lu = chol_u.l();
+        assert!((&lu * lu.transpose() - &a_ref).abs().max() < 1.0e-10);
+
+        let chol32_u = na::Cholesky::new_unchecked(a32_ref.clone());
+        let l32_u = chol32_u.l();
+        assert!((&l32_u * l32_u.transpose() - &a32_ref).abs().max() < 1.0e-3);
+    }
+}
+
+#[test]
+fn cholesky_blocked_non_pd_and_substitute() {
+    for &bad_col in &[5usize, 35, 60] {
+        let mut a = deterministic_spd_f64(64);
+        a[(bad_col, bad_col)] = -1.0;
+        assert!(
+            na::Cholesky::new(a.clone()).is_none(),
+            "f64 non-PD at col {bad_col} must return None"
+        );
+        assert!(
+            na::Cholesky::new(a.map(|v| v as f32)).is_none(),
+            "f32 non-PD at col {bad_col} must return None"
+        );
+    }
+
+    // Substitute path on a blocked-size matrix with a zero pivot in the second half.
+    let mut a = deterministic_spd_f64(48);
+    for i in 0..48 {
+        a[(36, i)] = 0.0;
+        a[(i, 36)] = 0.0;
+    }
+    assert!(na::Cholesky::new(a.clone()).is_none());
+    let chol = na::Cholesky::new_with_substitute(a, 1.0e-4)
+        .expect("new_with_substitute must succeed on zero pivot");
+    let l = chol.l();
+    assert!((l[(36, 36)] - 1.0e-2).abs() < 1.0e-12);
+}
