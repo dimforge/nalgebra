@@ -700,3 +700,38 @@ fn resize_empty_matrix() {
     assert_eq!(m1, m6.resize(0, 0, 42));
     assert_eq!(m1, m7.resize(0, 0, 42));
 }
+
+// `ExactSizeIterator` is safe to implement, so its `len` may disagree with what it yields.
+#[derive(Clone)]
+struct WrongLen(std::slice::Iter<'static, usize>, usize);
+
+impl Iterator for WrongLen {
+    type Item = &'static usize;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+}
+
+impl ExactSizeIterator for WrongLen {
+    fn len(&self) -> usize {
+        self.1
+    }
+}
+
+#[test]
+fn select_rows_and_columns_ignore_a_wrong_len() {
+    let m = na::DMatrix::from_row_slice(2, 2, &[1, 2, 3, 4]);
+
+    for len in [1, 3] {
+        let indices = || WrongLen([1, 0].iter(), len);
+        assert_eq!(
+            m.select_rows(indices()),
+            na::DMatrix::from_row_slice(2, 2, &[3, 4, 1, 2])
+        );
+        assert_eq!(
+            m.select_columns(indices()),
+            na::DMatrix::from_row_slice(2, 2, &[2, 1, 4, 3])
+        );
+    }
+}
